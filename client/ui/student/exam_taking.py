@@ -20,7 +20,9 @@ from client.network import ServerConnection
 from client.request_worker import RequestWorker
 from client.ui.utils import (
     PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
-    show_error, show_info, ask_yes_no
+    ACCENT, ACCENT_HOVER, ACCENT_TEXT, BG_BORDER, BG_DARK, BG_DARKEST,
+    BG_ELEVATED, BG_HOVER, FONT, TEXT_MUTED, TEXT_PRIMARY, TEXT_SUBTLE,
+    show_error, show_info, ask_yes_no,
 )
 
 
@@ -33,7 +35,6 @@ CAMERA_WARNINGS = {
     "CAMERA_OBSTRUCTED": ("Hình ảnh khó quan sát", "Vui lòng kiểm tra ánh sáng và bảo đảm camera không bị che."),
 }
 MAX_PENDING_SNAPSHOTS = 4
-
 
 class ExamTakingPanel(ctk.CTkFrame):
     """
@@ -105,125 +106,209 @@ class ExamTakingPanel(ctk.CTkFrame):
         self.poll_job = self.after(100, self._poll)
 
     def _build_ui(self):
+        # Root grid: row0=top bar, row1=main content, row2=warning label
+        self.configure(fg_color=BG_DARKEST)
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
         # ==================== 1. TOP HEADER BAR ====================
-        top_bar = ctk.CTkFrame(self, height=65, corner_radius=0, fg_color=("gray85", "#1c1e24"))
+        top_bar = ctk.CTkFrame(self, height=93, corner_radius=0, fg_color=BG_DARK)
         top_bar.grid(row=0, column=0, columnspan=2, sticky="ew")
+        top_bar.grid_propagate(False)
         top_bar.grid_columnconfigure(1, weight=1)
+        self.top_bar = top_bar
 
-        # Left: Exam info
+        # --- Left: Exam info ---
         info_frame = ctk.CTkFrame(top_bar, fg_color="transparent")
-        info_frame.grid(row=0, column=0, padx=20, pady=10, sticky="w")
+        info_frame.grid(row=0, column=0, padx=(20, 10), pady=0, sticky="w")
+        # Center vertically within the 70px bar
+        top_bar.grid_rowconfigure(0, weight=1)
 
         title_text = self.exam_data.get("title", "Bài thi trắc nghiệm")
-        subj_text = self.exam_data.get("subject_name", "")
-        header_text = f"📝 {title_text}" + (f" - {subj_text}" if subj_text else "")
+        subj_text  = self.exam_data.get("subject_name", "")
 
         ctk.CTkLabel(
             info_frame,
-            text=header_text,
-            font=("Helvetica", 16, "bold"),
-            text_color=("gray10", "#ffffff")
+            text=title_text,
+            font=(FONT, 15, "bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+            wraplength=365,
+            justify="left",
         ).pack(anchor="w")
+
+        if subj_text:
+            ctk.CTkLabel(
+                info_frame,
+                text=subj_text,
+                font=(FONT, 11),
+                text_color=TEXT_MUTED,
+                anchor="w",
+            ).pack(anchor="w")
 
         self.progress_counter_lbl = ctk.CTkLabel(
             info_frame,
             text="Đang tải câu hỏi...",
-            font=("Helvetica", 12),
-            text_color="gray60"
+            font=(FONT, 11),
+            text_color=ACCENT_TEXT,
+            anchor="w",
         )
         self.progress_counter_lbl.pack(anchor="w")
 
-        self.monitor_label = ctk.CTkLabel(info_frame, text="Đang mở lượt thi…", text_color=WARNING_COLOR)
-        self.monitor_label.pack(anchor="w")
-        if self.camera is not None:
-            camera_bar = ctk.CTkFrame(info_frame, fg_color="transparent")
-            camera_bar.pack(anchor="w")
-            self.camera_label = ctk.CTkLabel(camera_bar, text="● Đang chờ mở lượt thi")
-            self.camera_label.pack(side="left", padx=(0, 8))
-            self.camera_retry = ctk.CTkButton(camera_bar, text="Kết nối lại", width=84,
-                                              command=self._retry_camera)
-        self.warning_label = ctk.CTkLabel(self, text="", text_color=WARNING_COLOR, wraplength=760)
-        self.warning_label.grid(row=2, column=0, columnspan=2, padx=20, sticky="w")
+        # --- Middle: Monitor + Camera ---
+        middle_frame = ctk.CTkFrame(top_bar, fg_color="transparent")
+        middle_frame.grid(row=0, column=1, padx=10, pady=0, sticky="nsew")
+        middle_frame.grid_rowconfigure(0, weight=1)
+        middle_frame.grid_columnconfigure(0, weight=1)
 
-        # Right: Timer and Submit
-        action_bar = ctk.CTkFrame(top_bar, fg_color="transparent")
-        action_bar.grid(row=0, column=2, padx=20, pady=10, sticky="e")
+        inner_mid = ctk.CTkFrame(middle_frame, fg_color="transparent")
+        inner_mid.grid(row=0, column=0, sticky="")  # centered by default
 
-        self.timer_label = ctk.CTkLabel(
-            action_bar,
-            text=self._format_time(self.time_left_seconds),
-            font=("Helvetica", 20, "bold"),
-            text_color=PRIMARY_COLOR
+        self.monitor_label = ctk.CTkLabel(
+            inner_mid,
+            text="Đang mở lượt thi…",
+            font=(FONT, 11),
+            text_color=WARNING_COLOR,
         )
-        self.timer_label.pack(side="left", padx=(0, 20))
+        self.monitor_label.pack(anchor="center")
+
+        if self.camera is not None:
+            camera_bar = ctk.CTkFrame(inner_mid, fg_color="transparent")
+            camera_bar.pack(anchor="center", pady=(2, 0))
+            self.camera_label = ctk.CTkLabel(
+                camera_bar,
+                text="● Đang chờ mở lượt thi",
+                font=(FONT, 10),
+                text_color=TEXT_SUBTLE,
+            )
+            self.camera_label.pack(side="left", padx=(0, 8))
+            self.camera_retry = ctk.CTkButton(
+                camera_bar,
+                text="Kết nối lại",
+                width=84,
+                height=26,
+                corner_radius=6,
+                fg_color=BG_ELEVATED,
+                hover_color=BG_HOVER,
+                font=(FONT, 10),
+                command=self._retry_camera,
+            )
+            # (packed dynamically in _sample_camera)
+
+        # --- Right: Timer + Submit ---
+        action_frame = ctk.CTkFrame(top_bar, fg_color="transparent")
+        action_frame.grid(row=0, column=2, padx=(10, 20), pady=0, sticky="e")
+        action_frame.grid_rowconfigure(0, weight=1)
+
+        timer = ctk.CTkFrame(action_frame, fg_color=BG_ELEVATED, border_width=1)
+        timer.pack(side="left", padx=(0, 12))
+        ctk.CTkLabel(timer, text="Thời gian còn lại", font=(FONT, 11), text_color=TEXT_MUTED).pack(
+            padx=12, pady=(3, 0),
+        )
+        self.timer_label = ctk.CTkLabel(
+            timer, text=self._format_time(self.time_left_seconds),
+            font=("Courier", 23, "bold"), text_color=ACCENT_TEXT,
+        )
+        self.timer_label.pack(pady=(0, 3))
 
         self.submit_btn = ctk.CTkButton(
-            action_bar,
-            text="📤 Nộp bài",
-            font=("Helvetica", 14, "bold"),
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
-            width=120,
-            height=38,
-            command=self._confirm_manual_submit
+            action_frame,
+            text="Nộp bài  ↗",
+            font=(FONT, 13, "bold"),
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
+            width=130,
+            height=42,
+            corner_radius=10,
+            command=self._confirm_manual_submit,
         )
-        self.submit_btn.pack(side="right")
+        self.submit_btn.pack(side="left")
+
+        # --- Warning label (row 2, full width) ---
+        self.warning_label = ctk.CTkLabel(
+            self,
+            text="",
+            font=(FONT, 11),
+            text_color=WARNING_COLOR,
+            wraplength=760,
+            anchor="w",
+        )
+        self.warning_label.grid(row=2, column=0, columnspan=2, padx=20, pady=(2, 0), sticky="w")
+
+        # Thin separator below top bar
+        ctk.CTkFrame(self, height=1, fg_color=BG_BORDER, corner_radius=0).grid(
+            row=0, column=0, columnspan=2, sticky="sew"
+        )
 
         # ==================== 2. MAIN QUESTION AREA (LEFT) ====================
         self.question_container = ctk.CTkFrame(self, fg_color="transparent")
-        self.question_container.grid(row=1, column=0, padx=(20, 10), pady=15, sticky="nsew")
+        self.question_container.grid(row=1, column=0, padx=(20, 10), pady=(14, 10), sticky="nsew")
         self.question_container.grid_rowconfigure(1, weight=1)
         self.question_container.grid_columnconfigure(0, weight=1)
 
-        # Question header card
+        # --- Question header: index + difficulty badge ---
         q_meta_frame = ctk.CTkFrame(self.question_container, fg_color="transparent")
-        q_meta_frame.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        q_meta_frame.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         q_meta_frame.grid_columnconfigure(0, weight=1)
 
         self.q_index_label = ctk.CTkLabel(
             q_meta_frame,
-            text="Câu 1",
-            font=("Helvetica", 18, "bold"),
-            text_color=PRIMARY_COLOR
+            text="Câu 1 / ?",
+            font=(FONT, 20, "bold"),
+            text_color=ACCENT_TEXT,
+            anchor="w",
         )
         self.q_index_label.grid(row=0, column=0, sticky="w")
 
+        # Difficulty badge — small rounded frame
         self.diff_badge = ctk.CTkLabel(
             q_meta_frame,
             text="Độ khó: -",
-            font=("Helvetica", 11),
-            text_color="gray60"
+            font=(FONT, 10),
+            text_color=TEXT_SUBTLE,
+            fg_color=BG_ELEVATED,
+            corner_radius=6,
+            padx=8,
+            pady=2,
         )
-        self.diff_badge.grid(row=0, column=1, sticky="e")
+        self.diff_badge.grid(row=0, column=1, sticky="e", padx=(8, 0))
 
-        # Question Card Box
+        # --- Question Card (scrollable) ---
         self.question_card = ctk.CTkScrollableFrame(
-            self.question_container, width=1, height=1, corner_radius=12,
-            fg_color=("gray90", "#242830"),
+            self.question_container,
+            width=1,
+            height=1,
+            corner_radius=12,
+            fg_color=BG_DARK,
+            border_width=1,
+            border_color=BG_BORDER,
         )
         self.question_card.grid(row=1, column=0, sticky="nsew")
         self.question_card.grid_columnconfigure(1, weight=1)
 
-        # Question text display
+        # Question text
         self.question_text = ctk.CTkLabel(
-            self.question_card, text="Đang tải dữ liệu câu hỏi...",
-            font=("Helvetica", 14), justify="left", anchor="w", wraplength=1,
+            self.question_card,
+            text="Đang tải dữ liệu câu hỏi...",
+            font=(FONT, 15),
+            justify="left",
+            anchor="w",
+            wraplength=1,
+            text_color=TEXT_PRIMARY,
         )
-        self.question_text.grid(row=0, column=0, columnspan=2, padx=16, pady=(14, 8), sticky="ew")
+        self.question_text.grid(row=0, column=0, columnspan=2, padx=20, pady=(16, 12), sticky="ew")
 
-        # Separator line
-        ctk.CTkFrame(self.question_card, height=1, fg_color=("gray80", "#333842")).grid(
-            row=1, column=0, columnspan=2, sticky="ew", padx=16, pady=(0, 4),
+        # Separator
+        ctk.CTkFrame(self.question_card, height=1, fg_color=BG_BORDER).grid(
+            row=1, column=0, columnspan=2, sticky="ew", padx=20, pady=(0, 6)
         )
 
+        # Radio options A/B/C/D
         self.option_var = ctk.StringVar(value="")
-
         self.opt_buttons = {}
         self.option_labels = {}
-        for row, key in enumerate("ABCD", start=2):
+
+        for row_i, key in enumerate("ABCD", start=2):
             rb = ctk.CTkRadioButton(
                 self.question_card,
                 text="",
@@ -232,95 +317,146 @@ class ExamTakingPanel(ctk.CTkFrame):
                 variable=self.option_var,
                 command=self._on_option_selected,
                 radiobutton_width=20,
-                radiobutton_height=20
+                radiobutton_height=20,
+                fg_color=ACCENT,
+                hover_color=ACCENT_HOVER,
             )
-            rb.grid(row=row, column=0, padx=(16, 4), pady=4, sticky="nw")
+            rb.grid(row=row_i, column=0, padx=(20, 4), pady=(0, 0), sticky="nw",
+                    ipady=10)
             self.opt_buttons[key] = rb
+
             label = ctk.CTkLabel(
-                self.question_card, text=f"{key}.", font=("Helvetica", 13),
-                justify="left", anchor="w", wraplength=1,
+                self.question_card,
+                text=f"{key}.",
+                font=(FONT, 13),
+                justify="left",
+                anchor="w",
+                wraplength=1,
+                text_color=TEXT_PRIMARY,
             )
-            label.grid(row=row, column=1, padx=(0, 16), pady=4, sticky="ew")
-            label.bind("<Button-1>", rb.invoke)
+            label.grid(row=row_i, column=1, padx=(0, 20), pady=4, sticky="ew")
+            label.bind("<Button-1>", lambda _event, radio=rb: radio.invoke())
             self.option_labels[key] = label
 
         self.question_card.bind("<Configure>", self._wrap_question_text, add="+")
 
-        # Clear answer button
+        # Clear answer button (subtle)
         self.clear_ans_btn = ctk.CTkButton(
             self.question_card,
-            text="❌ Bỏ chọn câu trả lời",
-            width=160,
+            text="✕  Bỏ chọn câu trả lời",
+            width=170,
             height=28,
             fg_color="transparent",
-            text_color="gray60",
-            hover_color=("gray85", "#2a2d36"),
-            font=("Helvetica", 11),
-            command=self._clear_current_answer
+            text_color=TEXT_MUTED,
+            hover_color=BG_HOVER,
+            font=(FONT, 11),
+            corner_radius=6,
+            command=self._clear_current_answer,
         )
-        self.clear_ans_btn.grid(row=6, column=0, columnspan=2, padx=16, pady=(4, 12), sticky="w")
+        self.clear_ans_btn.grid(row=6, column=0, columnspan=2, padx=16, pady=(4, 14), sticky="w")
 
-        # Bottom Question Navigation buttons
+        # --- Bottom navigation buttons ---
         nav_frame = ctk.CTkFrame(self.question_container, fg_color="transparent")
-        nav_frame.grid(row=2, column=0, sticky="ew", pady=(15, 0))
+        nav_frame.grid(row=2, column=0, sticky="ew", pady=(12, 0))
         nav_frame.grid_columnconfigure(1, weight=1)
 
         self.prev_btn = ctk.CTkButton(
             nav_frame,
-            text="⬅️ Câu trước",
-            width=120,
+            text="⬅  Câu trước",
+            width=130,
             height=38,
-            fg_color="gray40",
-            hover_color="gray30",
-            command=self._prev_question
+            corner_radius=8,
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
+            text_color=TEXT_SUBTLE,
+            font=(FONT, 12, "bold"),
+            command=self._prev_question,
         )
         self.prev_btn.grid(row=0, column=0, sticky="w")
 
         self.next_btn = ctk.CTkButton(
             nav_frame,
-            text="Câu tiếp ➡️",
-            width=120,
+            text="Câu tiếp  ➡",
+            width=130,
             height=38,
-            fg_color=PRIMARY_COLOR,
-            hover_color=PRIMARY_HOVER,
-            command=self._next_question
+            corner_radius=8,
+            fg_color=ACCENT,
+            hover_color=ACCENT_HOVER,
+            text_color=TEXT_PRIMARY,
+            font=(FONT, 12, "bold"),
+            command=self._next_question,
         )
         self.next_btn.grid(row=0, column=2, sticky="e")
 
-        # ==================== 3. SIDEBAR NAVIGATION (RIGHT) ====================
-        sidebar = ctk.CTkFrame(self, width=280, corner_radius=12, fg_color=("gray90", "#1c1e24"))
-        sidebar.grid(row=1, column=1, padx=(10, 20), pady=15, sticky="nsew")
-        sidebar.grid_rowconfigure(2, weight=1)
+        # ==================== 3. RIGHT SIDEBAR ====================
+        sidebar = ctk.CTkFrame(
+            self,
+            width=240,
+            corner_radius=12,
+            fg_color=BG_DARK,
+            border_width=1,
+            border_color=BG_BORDER,
+        )
+        sidebar.grid(row=1, column=1, padx=(6, 20), pady=(14, 10), sticky="nsew")
+        sidebar.grid_propagate(False)
+        sidebar.grid_rowconfigure(3, weight=1)
         sidebar.grid_columnconfigure(0, weight=1)
 
-        # Title
+        # Sidebar title
         ctk.CTkLabel(
             sidebar,
-            text="📋 Danh sách câu hỏi",
-            font=("Helvetica", 15, "bold")
-        ).grid(row=0, column=0, padx=15, pady=(15, 5), sticky="w")
+            text="Bảng câu hỏi",
+            font=(FONT, 14, "bold"),
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        ).grid(row=0, column=0, padx=14, pady=(14, 4), sticky="w")
 
-        # Summary counter
+        # Answered summary
         self.answered_summary_label = ctk.CTkLabel(
             sidebar,
-            text="Đã làm: 0 / 0 câu",
-            font=("Helvetica", 12),
-            text_color=SUCCESS_COLOR
+            text="0 / 0 câu đã làm",
+            font=(FONT, 12),
+            text_color=SUCCESS_COLOR,
+            anchor="w",
         )
-        self.answered_summary_label.grid(row=1, column=0, padx=15, pady=(0, 10), sticky="w")
+        self.answered_summary_label.grid(row=1, column=0, padx=14, pady=(0, 6), sticky="w")
 
-        # Grid of Question Number Buttons
-        self.grid_scroll = ctk.CTkScrollableFrame(sidebar, width=240, height=1, fg_color="transparent")
-        self.grid_scroll.grid(row=2, column=0, padx=10, pady=5, sticky="nsew")
+        # Progress bar
+        self.progress_bar = ctk.CTkProgressBar(
+            sidebar,
+            width=200,
+            height=6,
+            corner_radius=4,
+            progress_color=ACCENT,
+            fg_color=BG_ELEVATED,
+        )
+        self.progress_bar.set(0)
+        self.progress_bar.grid(row=2, column=0, padx=16, pady=(0, 10), sticky="ew")
+
+        # Scrollable question grid
+        self.grid_scroll = ctk.CTkScrollableFrame(
+            sidebar,
+            width=200,
+            height=1,
+            fg_color="transparent",
+            corner_radius=0,
+        )
+        self.grid_scroll.grid(row=3, column=0, padx=6, pady=(0, 6), sticky="nsew")
         for col in range(5):
             self.grid_scroll.grid_columnconfigure(col, weight=1)
 
-        # Legend at bottom of sidebar
+        # Legend
         legend_frame = ctk.CTkFrame(sidebar, fg_color="transparent")
-        legend_frame.grid(row=3, column=0, padx=15, pady=(10, 15), sticky="ew")
+        legend_frame.grid(row=4, column=0, padx=12, pady=(4, 14), sticky="ew")
 
-        legend_text = "🔵 Đã làm   ⚪ Chưa làm   🟡 Đang xem"
-        ctk.CTkLabel(legend_frame, text=legend_text, font=("Helvetica", 11), text_color="gray60").pack()
+        for marker, label, color in (
+            ("●", "Đã làm", ACCENT_TEXT),
+            ("○", "Chưa làm", TEXT_MUTED),
+            ("◉", "Đang xem", WARNING_COLOR),
+        ):
+            ctk.CTkLabel(
+                legend_frame, text=f"{marker} {label}", font=(FONT, 10), text_color=color,
+            ).pack(side="left", padx=(0, 7))
 
     # ==================== HELPERS & TIMER ====================
 
@@ -333,7 +469,7 @@ class ExamTakingPanel(ctk.CTkFrame):
     def _format_time(self, seconds: int) -> str:
         mins = max(0, seconds) // 60
         secs = max(0, seconds) % 60
-        return f"⏱️ {mins:02d}:{secs:02d}"
+        return f"{mins:02d}:{secs:02d}"
 
     def _poll(self):
         self.poll_job = None
@@ -345,7 +481,7 @@ class ExamTakingPanel(ctk.CTkFrame):
             self.time_left_seconds = max(0, ceil(self.deadline - now))
             self.timer_label.configure(
                 text=self._format_time(self.time_left_seconds),
-                text_color=DANGER_COLOR if self.time_left_seconds <= 120 else PRIMARY_COLOR,
+                text_color=DANGER_COLOR if self.time_left_seconds <= 120 else ACCENT_TEXT,
             )
             if self.monitor and now < self.deadline and not self.submit_requested and not self.is_submitting:
                 self.monitor.sample()
@@ -479,7 +615,7 @@ class ExamTakingPanel(ctk.CTkFrame):
         title, message, detail = self.warning_queue.popleft()
         self.warning_overlay, card = exam_notice(self, title, message, WARNING_COLOR)
         if detail:
-            ctk.CTkLabel(card, text=detail, font=("Helvetica", 16, "bold")).pack(padx=24)
+            ctk.CTkLabel(card, text=detail, font=(FONT, 16, "bold")).pack(padx=24)
         ctk.CTkButton(card, text="Tiếp tục làm bài", command=self._continue_after_warning).pack(
             padx=24, pady=(8, 20),
         )
@@ -581,12 +717,13 @@ class ExamTakingPanel(ctk.CTkFrame):
             btn = ctk.CTkButton(
                 self.grid_scroll,
                 text=str(idx + 1),
-                width=40,
-                height=36,
+                width=32,
+                height=34,
                 corner_radius=6,
-                font=("Helvetica", 12, "bold"),
-                fg_color="gray45",
-                hover_color="gray35",
+                font=(FONT, 12, "bold"),
+                fg_color=BG_ELEVATED,
+                hover_color=BG_HOVER,
+                text_color=TEXT_SUBTLE,
                 command=lambda i=idx: self._jump_to_question(i)
             )
             btn.grid(row=row, column=col, padx=3, pady=3)
@@ -606,7 +743,9 @@ class ExamTakingPanel(ctk.CTkFrame):
 
         # Update index label
         self.q_index_label.configure(text=f"Câu {self.current_idx + 1} / {total}")
-        self.diff_badge.configure(text=f"Độ khó: {q.get('difficulty', 'MEDIUM')}")
+        difficulty = q.get("difficulty", "MEDIUM")
+        label = {"EASY": "Dễ", "MEDIUM": "Trung bình", "HARD": "Khó"}.get(difficulty, difficulty)
+        self.diff_badge.configure(text=f"Độ khó: {label}")
 
         # Update text
         self.question_text.configure(text=q.get("content", ""))
@@ -671,19 +810,21 @@ class ExamTakingPanel(ctk.CTkFrame):
 
             if idx == self.current_idx:
                 # Active question: amber/gold color
-                btn.configure(fg_color="#e0a800", text_color="#000000")
+                btn.configure(fg_color=WARNING_COLOR, text_color=BG_DARKEST)
             elif is_answered:
-                # Answered: primary blue
+                # Answered questions use the accent background.
                 btn.configure(fg_color=PRIMARY_COLOR, text_color="#ffffff")
             else:
-                # Unanswered: muted gray
-                btn.configure(fg_color="gray45", text_color="#ffffff")
+                # Unanswered: muted elevated
+                btn.configure(fg_color=BG_ELEVATED, text_color=TEXT_SUBTLE)
 
     def _update_progress_summary(self):
         total = len(self.questions)
         answered = len(self.answers)
         self.answered_summary_label.configure(text=f"Đã làm: {answered} / {total} câu")
-        self.progress_counter_lbl.configure(text=f"Tiến độ hoàn thành: {answered}/{total} câu hỏi")
+        self.progress_counter_lbl.configure(text=f"Tiến độ: {answered}/{total} câu hỏi")
+        if total > 0 and hasattr(self, 'progress_bar'):
+            self.progress_bar.set(answered / total)
 
     # ==================== SUBMISSION LOGIC ====================
 
@@ -776,7 +917,7 @@ class ExamTakingPanel(ctk.CTkFrame):
             self.is_submitting = False
             self.submit_failed = True
             self._set_editing(not self._answers_locked())
-            self.submit_btn.configure(state="normal", text="📤 Nộp bài lại")
+            self.submit_btn.configure(state="normal", text="Nộp bài lại  ↗")
             self._show_banner(response["message"] + " Các đáp án đã chọn vẫn được giữ trong cửa sổ này.")
             return
 

@@ -6,8 +6,8 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.utils import (
-    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR,
-    style_treeview, show_error, show_info, show_warning, ask_yes_no
+    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR,
+    BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
 
 
@@ -61,7 +61,7 @@ class SubjectDialog(ctk.CTkToplevel):
         header = ctk.CTkLabel(
             self,
             text=title_text,
-            font=("Helvetica", 18, "bold")
+            font=(FONT, 18, "bold")
         )
         header.grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
@@ -71,7 +71,7 @@ class SubjectDialog(ctk.CTkToplevel):
         form_frame.grid_columnconfigure(0, weight=1)
 
         # Subject Name
-        ctk.CTkLabel(form_frame, text="Tên môn học:", font=("Helvetica", 12, "bold")).grid(row=0, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text="Tên môn học:", font=(FONT, 12, "bold")).grid(row=0, column=0, sticky="w", pady=(5, 2))
         self.name_entry = ctk.CTkEntry(form_frame, height=36, placeholder_text="Nhập tên môn học...")
         self.name_entry.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
@@ -86,14 +86,14 @@ class SubjectDialog(ctk.CTkToplevel):
 
         self.teacher_var = ctk.StringVar(value=teacher_names[0])
         if self.allow_teacher_assignment:
-            ctk.CTkLabel(form_frame, text="Giáo viên phụ trách:", font=("Helvetica", 12, "bold")).grid(
+            ctk.CTkLabel(form_frame, text="Giáo viên phụ trách:", font=(FONT, 12, "bold")).grid(
                 row=2, column=0, sticky="w", pady=(5, 2))
             ctk.CTkOptionMenu(form_frame, values=teacher_names, variable=self.teacher_var, height=36).grid(
                 row=3, column=0, sticky="ew", pady=(0, 10))
 
         # Description
-        ctk.CTkLabel(form_frame, text="Mô tả môn học:", font=("Helvetica", 12, "bold")).grid(row=4, column=0, sticky="w", pady=(5, 2))
-        self.desc_textbox = ctk.CTkTextbox(form_frame, height=90, font=("Helvetica", 12))
+        ctk.CTkLabel(form_frame, text="Mô tả môn học:", font=(FONT, 12, "bold")).grid(row=4, column=0, sticky="w", pady=(5, 2))
+        self.desc_textbox = ctk.CTkTextbox(form_frame, height=90, font=(FONT, 12))
         self.desc_textbox.grid(row=5, column=0, sticky="ew", pady=(0, 15))
 
         # Action Buttons
@@ -210,8 +210,8 @@ class SubjectManagementPanel(ctk.CTkFrame):
 
         ctk.CTkLabel(
             header,
-            text="📚 Quản lý Môn học",
-            font=("Helvetica", 20, "bold")
+            text="Quản lý môn học",
+            font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         # 2. Controls Toolbar
@@ -237,8 +237,8 @@ class SubjectManagementPanel(ctk.CTkFrame):
             text="🔄 Làm mới",
             width=90,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self.refresh_data
         )
         self.refresh_btn.grid(row=0, column=1)
@@ -252,8 +252,8 @@ class SubjectManagementPanel(ctk.CTkFrame):
             text="➕ Thêm môn học",
             width=120,
             height=34,
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             command=self._open_add_dialog
         )
         self.add_btn.grid(row=0, column=0, padx=(0, 8))
@@ -274,8 +274,9 @@ class SubjectManagementPanel(ctk.CTkFrame):
             text="🗑️ Xóa",
             width=80,
             height=34,
-            fg_color=DANGER_COLOR,
-            hover_color="#bd2130",
+            fg_color="#472A39",
+            hover_color="#5B3245",
+            text_color=DANGER_COLOR,
             command=self._delete_selected_subject
         )
         self.delete_btn.grid(row=0, column=2)
@@ -307,10 +308,12 @@ class SubjectManagementPanel(ctk.CTkFrame):
         self.tree.column("teacher", width=200, anchor="w")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
         self.tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         self.tree.bind("<Double-1>", lambda event: self._open_edit_dialog())
 
@@ -318,7 +321,7 @@ class SubjectManagementPanel(ctk.CTkFrame):
         self.status_label = ctk.CTkLabel(
             self,
             text="Đang tải dữ liệu môn học...",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")

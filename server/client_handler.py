@@ -12,6 +12,7 @@ from pymysql import MySQLError, OperationalError
 from common.protocol import send_message, receive_message, CommandType
 from server.service.auth_service import AuthService
 from server.service.user_service import UserService
+from server.service.classroom_service import ClassroomService
 from server.service.question_service import QuestionService
 from server.service.exam_service import ExamService
 from server.service.proctoring_service import ProctoringService
@@ -92,6 +93,26 @@ class ClientHandler(threading.Thread):
                 CommandType.UPDATE_USER: lambda: self._require_role(user, ['ADMIN'], lambda: UserService.update_user(data.get('id') or data.get('user_id'), data)),
                 CommandType.DELETE_USER: lambda: self._require_role(user, ['ADMIN'], lambda: UserService.delete_user(data.get('id') or data.get('user_id'))),
                 CommandType.RESET_PASSWORD: lambda: self._require_role(user, ['ADMIN'], lambda: UserService.reset_password(data.get('id') or data.get('user_id'), data.get('new_password'))),
+
+                # Classroom access depends on role and ownership.
+                CommandType.GET_CLASSROOMS: lambda: self._require_role(
+                    user, ['ADMIN', 'TEACHER', 'STUDENT'], lambda: ClassroomService.list_classes(user)),
+                CommandType.GET_CLASSROOM_STUDENTS: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.list_students(data, user)),
+                CommandType.CREATE_CLASSROOM: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.save(data, user, create=True)),
+                CommandType.UPDATE_CLASSROOM: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.save(data, user, create=False)),
+                CommandType.DELETE_CLASSROOM: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.delete(data, user)),
+                CommandType.ADD_CLASSROOM_STUDENT: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.add_student(data, user)),
+                CommandType.REMOVE_CLASSROOM_STUDENT: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomService.remove_student(data, user)),
+                CommandType.ASSIGN_CLASSROOM_TEACHER: lambda: self._require_role(
+                    user, ['ADMIN'], lambda: ClassroomService.assign_teacher(data)),
+                CommandType.JOIN_CLASSROOM: lambda: self._require_role(
+                    user, ['STUDENT'], lambda: ClassroomService.join(data, user)),
 
                 # Subject management (ADMIN only)
                 CommandType.GET_SUBJECTS: lambda: self._handle_get_subjects(user),

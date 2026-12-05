@@ -3,34 +3,22 @@ from typing import Dict, Any
 import customtkinter as ctk
 
 from client.network import ServerConnection
-from client.ui.utils import PRIMARY_COLOR, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR, show_error
+from client.ui.utils import (
+    ACCENT_TEXT, BG_BORDER, BG_DARK, BG_ELEVATED, BG_HOVER,
+    DANGER, FONT, INFO, SUCCESS, TEXT_MUTED, WARNING, show_error,
+)
 
 
 class StatsCard(ctk.CTkFrame):
-    """Stat indicator card with icon, count, and title."""
+    """A labeled metric card."""
 
-    def __init__(self, master, title: str, value: str, icon: str, color: str, **kwargs):
-        super().__init__(master, corner_radius=12, fg_color=("gray85", "#242830"), **kwargs)
-        self.grid_columnconfigure(0, weight=1)
-
-        self.icon_label = ctk.CTkLabel(self, text=icon, font=("Segoe UI Emoji", 28))
-        self.icon_label.grid(row=0, column=0, pady=(15, 5))
-
-        self.val_label = ctk.CTkLabel(
-            self,
-            text=str(value),
-            font=("Helvetica", 24, "bold"),
-            text_color=color
+    def __init__(self, master, title: str, value: str, color: str):
+        super().__init__(master, fg_color=BG_DARK, border_width=1, border_color=BG_BORDER)
+        ctk.CTkLabel(self, text=title, font=(FONT, 13), text_color=TEXT_MUTED).pack(
+            anchor="w", padx=18, pady=(17, 2),
         )
-        self.val_label.grid(row=1, column=0, pady=(0, 2))
-
-        self.title_label = ctk.CTkLabel(
-            self,
-            text=title,
-            font=("Helvetica", 12),
-            text_color=("gray40", "gray70")
-        )
-        self.title_label.grid(row=2, column=0, pady=(0, 15))
+        self.val_label = ctk.CTkLabel(self, text=value, font=(FONT, 32, "bold"), text_color=color)
+        self.val_label.pack(anchor="w", padx=18, pady=(0, 16))
 
     def update_value(self, val: Any):
         self.val_label.configure(text=str(val))
@@ -42,7 +30,7 @@ class SystemStatsPanel(ctk.CTkFrame):
     """
 
     def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
         self.connection = connection
         self.token = token
 
@@ -60,17 +48,17 @@ class SystemStatsPanel(ctk.CTkFrame):
 
         ctk.CTkLabel(
             header,
-            text="📊 Thống kê Toàn hệ thống",
-            font=("Helvetica", 20, "bold")
+            text="Thống kê hệ thống",
+            font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         self.refresh_btn = ctk.CTkButton(
             header,
-            text="🔄 Làm mới",
+            text="↻  Làm mới",
             width=90,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self.refresh_stats
         )
         self.refresh_btn.grid(row=0, column=1, sticky="e")
@@ -78,51 +66,25 @@ class SystemStatsPanel(ctk.CTkFrame):
         # Grid of Cards
         cards_container = ctk.CTkFrame(self, fg_color="transparent")
         cards_container.grid(row=1, column=0, padx=20, pady=10, sticky="ew")
-        cards_container.grid_columnconfigure((0, 1, 2), weight=1)
+        cards_container.grid_columnconfigure((0, 1, 2), weight=1, uniform="stats")
 
-        self.card_users = StatsCard(cards_container, "Tổng tài khoản", "0", "👥", PRIMARY_COLOR)
+        self.card_users = StatsCard(cards_container, "Tổng tài khoản", "0", ACCENT_TEXT)
         self.card_users.grid(row=0, column=0, padx=10, pady=10, sticky="ew")
 
-        self.card_teachers = StatsCard(cards_container, "Giáo viên", "0", "👨‍🏫", SUCCESS_COLOR)
+        self.card_teachers = StatsCard(cards_container, "Giáo viên", "0", SUCCESS)
         self.card_teachers.grid(row=0, column=1, padx=10, pady=10, sticky="ew")
 
-        self.card_students = StatsCard(cards_container, "Học sinh / Sinh viên", "0", "🎓", WARNING_COLOR)
+        self.card_students = StatsCard(cards_container, "Học sinh / Sinh viên", "0", WARNING)
         self.card_students.grid(row=0, column=2, padx=10, pady=10, sticky="ew")
 
-        self.card_subjects = StatsCard(cards_container, "Môn học", "0", "📚", "#17a2b8")
+        self.card_subjects = StatsCard(cards_container, "Môn học", "0", INFO)
         self.card_subjects.grid(row=1, column=0, padx=10, pady=10, sticky="ew")
 
-        self.card_questions = StatsCard(cards_container, "Ngân hàng câu hỏi", "0", "❓", "#6f42c1")
+        self.card_questions = StatsCard(cards_container, "Ngân hàng câu hỏi", "0", ACCENT_TEXT)
         self.card_questions.grid(row=1, column=1, padx=10, pady=10, sticky="ew")
 
-        self.card_exams = StatsCard(cards_container, "Đề thi đã tạo", "0", "📝", "#e83e8c")
+        self.card_exams = StatsCard(cards_container, "Đề thi đã tạo", "0", DANGER)
         self.card_exams.grid(row=1, column=2, padx=10, pady=10, sticky="ew")
-
-        # Summary box
-        summary_frame = ctk.CTkFrame(self, corner_radius=10, fg_color=("gray90", "#242830"))
-        summary_frame.grid(row=2, column=0, padx=30, pady=(15, 20), sticky="nsew")
-        summary_frame.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            summary_frame,
-            text="📌 Thông tin hệ thống",
-            font=("Helvetica", 14, "bold")
-        ).grid(row=0, column=0, padx=20, pady=(15, 5), sticky="w")
-
-        info_text = (
-            "• Hệ thống quản lý thi trắc nghiệm trực tuyến qua mạng máy tính TCP Socket.\n"
-            "• Giao thức mã hóa JSON có độ dài cố định 4 bytes độ dài.\n"
-            "• Quyền Admin cho phép quản trị người dùng, phân quyền giảng dạy và cấu hình môn học.\n"
-            "• Mọi thay đổi dữ liệu được lưu tức thời và đồng bộ với cơ sở dữ liệu."
-        )
-        ctk.CTkLabel(
-            summary_frame,
-            text=info_text,
-            font=("Helvetica", 12),
-            text_color=("gray30", "gray75"),
-            justify="left",
-            wraplength=600
-        ).grid(row=1, column=0, padx=20, pady=(0, 15), sticky="w")
 
     def refresh_stats(self):
         def worker():
@@ -130,7 +92,7 @@ class SystemStatsPanel(ctk.CTkFrame):
                 resp = self.connection.send_request("GET_STATS", token=self.token)
                 self.after(0, lambda: self._on_stats_loaded(resp))
             except Exception as e:
-                self.after(0, lambda: show_error("Lỗi", str(e), parent=self))
+                self.after(0, show_error, "Lỗi", str(e), self)
 
         threading.Thread(target=worker, daemon=True).start()
 

@@ -6,7 +6,9 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.utils import (
-    PRIMARY_COLOR, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
+    FONT, PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
+    BG_DARKEST, BG_DARK, BG_ELEVATED, BG_BORDER, BG_HOVER,
+    TEXT_PRIMARY, TEXT_MUTED, TEXT_SUBTLE, CARD_LIGHT,
     style_treeview, show_error, show_info
 )
 
@@ -14,10 +16,11 @@ from client.ui.utils import (
 class ResultHistoryPanel(ctk.CTkFrame):
     """
     Student panel displaying historical exam results, scores, and completion timestamps.
+    Modern dashboard with prominent KPI metrics and color-coded results.
     """
 
     def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
         self.connection = connection
         self.token = token
         self.results_cache: List[Dict[str, Any]] = []
@@ -29,54 +32,100 @@ class ResultHistoryPanel(ctk.CTkFrame):
         self.grid_rowconfigure(2, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
-        # 1. Header
+        # ── 1. Page Header ─────────────────────────────────────────────
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, padx=20, pady=(15, 10), sticky="ew")
+        header.grid(row=0, column=0, padx=24, pady=(20, 10), sticky="ew")
         header.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(
             header,
-            text="📜 Lịch Sử Bài Thi",
-            font=("Helvetica", 20, "bold")
+            text="Lịch sử bài thi",
+            font=(FONT, 28, "bold"),
+            text_color=(TEXT_PRIMARY, TEXT_PRIMARY)
         ).grid(row=0, column=0, sticky="w")
+
+        ctk.CTkLabel(
+            header,
+            text="Bấm đúp vào một bài thi để xem kết quả chi tiết.",
+            font=(FONT, 12),
+            text_color=("gray50", TEXT_MUTED)
+        ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
         self.refresh_btn = ctk.CTkButton(
             header,
-            text="🔄 Làm mới",
-            width=90,
-            height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            text="🔄  Làm mới",
+            width=100,
+            height=38,
+            corner_radius=10,
+            fg_color=(CARD_LIGHT, BG_ELEVATED),
+            hover_color=("gray75", BG_HOVER),
+            text_color=("gray10", TEXT_PRIMARY),
+            font=(FONT, 12),
             command=self.refresh_data
         )
-        self.refresh_btn.grid(row=0, column=1, sticky="e")
+        self.refresh_btn.grid(row=0, column=1, rowspan=2, sticky="e")
 
-        # 2. Summary stats strip
+        # ── 2. Summary KPI Metric Cards ───────────────────────────────
         stats_frame = ctk.CTkFrame(self, fg_color="transparent")
-        stats_frame.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
+        stats_frame.grid(row=1, column=0, padx=24, pady=(0, 14), sticky="ew")
         stats_frame.grid_columnconfigure((0, 1, 2), weight=1)
 
-        self.card_total = ctk.CTkFrame(stats_frame, corner_radius=8, fg_color=("gray85", "#242830"))
-        self.card_total.grid(row=0, column=0, padx=(0, 10), sticky="ew")
-        self.lbl_total = ctk.CTkLabel(self.card_total, text="0 bài", font=("Helvetica", 18, "bold"), text_color=PRIMARY_COLOR)
-        self.lbl_total.pack(pady=(10, 2))
-        ctk.CTkLabel(self.card_total, text="Đã hoàn thành", font=("Helvetica", 11), text_color="gray60").pack(pady=(0, 10))
+        def make_stat_card(parent, col, icon, label_text, color):
+            card = ctk.CTkFrame(
+                parent,
+                corner_radius=12,
+                fg_color=(CARD_LIGHT, BG_DARK),
+                border_width=1,
+                border_color=(BG_BORDER, BG_BORDER)
+            )
+            card.grid(row=0, column=col, padx=(0 if col == 0 else 12, 0), sticky="ew")
 
-        self.card_avg = ctk.CTkFrame(stats_frame, corner_radius=8, fg_color=("gray85", "#242830"))
-        self.card_avg.grid(row=0, column=1, padx=(0, 10), sticky="ew")
-        self.lbl_avg = ctk.CTkLabel(self.card_avg, text="0.0", font=("Helvetica", 18, "bold"), text_color=SUCCESS_COLOR)
-        self.lbl_avg.pack(pady=(10, 2))
-        ctk.CTkLabel(self.card_avg, text="Điểm trung bình", font=("Helvetica", 11), text_color="gray60").pack(pady=(0, 10))
+            # Colored accent top strip
+            ctk.CTkFrame(card, fg_color=color, height=4, corner_radius=0).pack(fill="x")
 
-        self.card_pass = ctk.CTkFrame(stats_frame, corner_radius=8, fg_color=("gray85", "#242830"))
-        self.card_pass.grid(row=0, column=2, sticky="ew")
-        self.lbl_pass = ctk.CTkLabel(self.card_pass, text="0%", font=("Helvetica", 18, "bold"), text_color=WARNING_COLOR)
-        self.lbl_pass.pack(pady=(10, 2))
-        ctk.CTkLabel(self.card_pass, text="Tỉ lệ đạt (≥ 5.0)", font=("Helvetica", 11), text_color="gray60").pack(pady=(0, 10))
+            content = ctk.CTkFrame(card, fg_color="transparent")
+            content.pack(padx=16, pady=(12, 14), fill="both", expand=True)
 
-        # 3. Treeview Table
-        table_frame = ctk.CTkFrame(self, corner_radius=8)
-        table_frame.grid(row=2, column=0, padx=20, pady=(0, 15), sticky="nsew")
+            row_top = ctk.CTkFrame(content, fg_color="transparent")
+            row_top.pack(fill="x", pady=(0, 4))
+
+            ctk.CTkLabel(
+                row_top,
+                text=label_text,
+                font=(FONT, 11),
+                text_color=("gray50", TEXT_MUTED),
+                anchor="w"
+            ).pack(side="left")
+
+            ctk.CTkLabel(
+                row_top,
+                text=icon,
+                font=("Segoe UI Emoji", 16)
+            ).pack(side="right")
+
+            lbl = ctk.CTkLabel(
+                content,
+                text="—",
+                font=(FONT, 24, "bold"),
+                text_color=color,
+                anchor="w"
+            )
+            lbl.pack(anchor="w")
+            return lbl
+
+        self.lbl_total = make_stat_card(stats_frame, 0, "🎯", "Đã hoàn thành", PRIMARY_COLOR)
+        self.lbl_avg   = make_stat_card(stats_frame, 1, "⭐", "Điểm trung bình", SUCCESS_COLOR)
+        self.lbl_pass  = make_stat_card(stats_frame, 2, "✅", "Tỉ lệ đạt (≥ 5.0)", WARNING_COLOR)
+
+        # ── 3. Treeview Table ─────────────────────────────────────────
+        table_frame = ctk.CTkFrame(
+            self,
+            corner_radius=12,
+            fg_color=(CARD_LIGHT, BG_DARK),
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER)
+        )
+        table_frame.grid(row=2, column=0, padx=24, pady=(0, 10), sticky="nsew")
         table_frame.grid_rowconfigure(0, weight=1)
         table_frame.grid_columnconfigure(0, weight=1)
 
@@ -84,13 +133,13 @@ class ResultHistoryPanel(ctk.CTkFrame):
         self.tree = ttk.Treeview(
             table_frame,
             columns=cols,
+            displaycolumns=cols[1:],
             show="headings",
             selectmode="browse"
         )
         style = ttk.Style()
         style_treeview(style)
 
-        self.tree.heading("id", text="Mã KQ")
         self.tree.heading("title", text="Tên bài thi")
         self.tree.heading("score", text="Điểm số")
         self.tree.heading("correct", text="Số câu đúng")
@@ -98,30 +147,33 @@ class ResultHistoryPanel(ctk.CTkFrame):
         self.tree.heading("date", text="Ngày nộp bài")
         self.tree.heading("status", text="Đánh giá")
 
-        self.tree.column("id", width=60, anchor="center")
-        self.tree.column("title", width=340, anchor="w")
-        self.tree.column("score", width=100, anchor="center")
-        self.tree.column("correct", width=110, anchor="center")
-        self.tree.column("total", width=110, anchor="center")
-        self.tree.column("date", width=160, anchor="center")
-        self.tree.column("status", width=110, anchor="center")
+        self.tree.column("title", width=220, minwidth=130, anchor="w")
+        self.tree.column("score", width=75, minwidth=65, anchor="center")
+        self.tree.column("correct", width=104, minwidth=97, anchor="center")
+        self.tree.column("total", width=100, minwidth=96, anchor="center")
+        self.tree.column("date", width=155, minwidth=144, anchor="center")
+        self.tree.column("status", width=96, minwidth=84, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
+        self.tree.grid(row=0, column=0, sticky="nsew", padx=1, pady=1)
+        scrollbar.grid(row=0, column=1, sticky="ns", pady=1)
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         self.tree.bind("<Double-1>", lambda e: self._view_details())
+        self.tree.tag_configure("pass", foreground=SUCCESS_COLOR)
+        self.tree.tag_configure("fail", foreground=DANGER_COLOR)
 
-        # 4. Status Bar
+        # ── 4. Status Bar ─────────────────────────────────────────────
         self.status_label = ctk.CTkLabel(
             self,
             text="",
-            font=("Helvetica", 11),
-            text_color="gray60"
+            font=(FONT, 11),
+            text_color=("gray50", TEXT_MUTED)
         )
-        self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")
+        self.status_label.grid(row=3, column=0, padx=26, pady=(0, 14), sticky="w")
 
     def refresh_data(self):
         self.status_label.configure(text="Đang tải lịch sử thi...")
@@ -131,7 +183,7 @@ class ResultHistoryPanel(ctk.CTkFrame):
                 resp = self.connection.send_request("GET_MY_RESULTS", token=self.token)
                 self.after(0, lambda: self._on_data_loaded(resp))
             except Exception as e:
-                self.after(0, lambda: self._on_error(str(e)))
+                self.after(0, self._on_error, str(e))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -154,7 +206,7 @@ class ResultHistoryPanel(ctk.CTkFrame):
             if is_pass:
                 pass_count += 1
 
-            status_str = "Đạt" if is_pass else "Chưa đạt"
+            status_str = "Đạt ✓" if is_pass else "Chưa đạt ✕"
             title = r.get("exam_title") or f"Bài thi #{r.get('exam_id')}"
             submitted_at = str(r.get("submitted_at", "") or "")[:19]
 
@@ -170,7 +222,8 @@ class ResultHistoryPanel(ctk.CTkFrame):
                     r.get("total_questions", 0),
                     submitted_at or "-",
                     status_str
-                )
+                ),
+                tags=("pass" if is_pass else "fail",)
             )
 
         total = len(scores)
@@ -182,8 +235,8 @@ class ResultHistoryPanel(ctk.CTkFrame):
             self.lbl_avg.configure(text=f"{avg_score:.1f}")
             self.lbl_pass.configure(text=f"{pass_rate:.0f}%")
         else:
-            self.lbl_avg.configure(text="0.0")
-            self.lbl_pass.configure(text="0%")
+            self.lbl_avg.configure(text="—")
+            self.lbl_pass.configure(text="—")
 
         self.status_label.configure(text=f"Hiển thị {total} bài thi đã làm")
 
@@ -206,7 +259,7 @@ class ResultHistoryPanel(ctk.CTkFrame):
             f"Tên bài thi: {title}\n"
             f"Điểm số: {score:.1f} / 10\n"
             f"Số câu đúng: {correct} / {total}\n"
-            f"Kết quả: {'ĐẠT ✅' if score >= 5.0 else 'CHƯA ĐẠT ❌'}\n"
+            f"Đánh giá: {'ĐẠT ✅' if score >= 5.0 else 'CHƯA ĐẠT ❌'}\n"
             f"Thời gian nộp: {date}"
         )
         show_info("Chi tiết kết quả thi", msg, parent=self)

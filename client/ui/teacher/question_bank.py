@@ -5,9 +5,10 @@ from typing import Dict, Any, Optional, List
 import customtkinter as ctk
 
 from client.network import ServerConnection
+from client.request_worker import RequestWorker
 from client.ui.utils import (
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR,
-    style_treeview, show_error, show_info, show_warning, ask_yes_no
+    BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
 from client.ui.teacher.question_importer import ImportQuestionsDialog
 
@@ -59,7 +60,7 @@ class QuestionDialog(ctk.CTkToplevel):
 
         # Header
         title_text = "Chỉnh sửa câu hỏi trắc nghiệm" if self.is_edit else "Thêm câu hỏi trắc nghiệm mới"
-        header = ctk.CTkLabel(self, text=title_text, font=("Helvetica", 18, "bold"))
+        header = ctk.CTkLabel(self, text=title_text, font=(FONT, 18, "bold"))
         header.grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
         # Scrollable / Form container
@@ -73,7 +74,7 @@ class QuestionDialog(ctk.CTkToplevel):
         top_meta.grid_columnconfigure((0, 1), weight=1)
 
         # Subject dropdown
-        ctk.CTkLabel(top_meta, text="Môn học:", font=("Helvetica", 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(top_meta, text="Môn học:", font=(FONT, 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
         self.subject_map = {}
         subj_names = []
         for s in self.subjects:
@@ -89,7 +90,7 @@ class QuestionDialog(ctk.CTkToplevel):
         self.subj_menu.grid(row=1, column=0, sticky="ew", padx=(0, 10))
 
         # Difficulty dropdown
-        ctk.CTkLabel(top_meta, text="Độ khó:", font=("Helvetica", 12, "bold")).grid(row=0, column=1, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(top_meta, text="Độ khó:", font=(FONT, 12, "bold")).grid(row=0, column=1, sticky="w", pady=(0, 2))
         self.diff_var = ctk.StringVar(value="MEDIUM")
         self.diff_menu = ctk.CTkOptionMenu(
             top_meta,
@@ -100,12 +101,12 @@ class QuestionDialog(ctk.CTkToplevel):
         self.diff_menu.grid(row=1, column=1, sticky="ew")
 
         # Content Textarea
-        ctk.CTkLabel(form, text="Nội dung câu hỏi:", font=("Helvetica", 12, "bold")).grid(row=1, column=0, sticky="w", pady=(5, 2))
-        self.content_text = ctk.CTkTextbox(form, height=100, font=("Helvetica", 12))
+        ctk.CTkLabel(form, text="Nội dung câu hỏi:", font=(FONT, 12, "bold")).grid(row=1, column=0, sticky="w", pady=(5, 2))
+        self.content_text = ctk.CTkTextbox(form, height=100, font=(FONT, 12))
         self.content_text.grid(row=2, column=0, sticky="ew", pady=(0, 12))
 
         # Options A, B, C, D
-        ctk.CTkLabel(form, text="Phương án lựa chọn:", font=("Helvetica", 12, "bold")).grid(row=3, column=0, sticky="w", pady=(5, 4))
+        ctk.CTkLabel(form, text="Phương án lựa chọn:", font=(FONT, 12, "bold")).grid(row=3, column=0, sticky="w", pady=(5, 4))
 
         self.opt_a_entry = ctk.CTkEntry(form, placeholder_text="Đáp án A", height=36)
         self.opt_a_entry.grid(row=4, column=0, sticky="ew", pady=3)
@@ -120,7 +121,7 @@ class QuestionDialog(ctk.CTkToplevel):
         self.opt_d_entry.grid(row=7, column=0, sticky="ew", pady=3)
 
         # Correct Answer Selection
-        ctk.CTkLabel(form, text="Đáp án chính xác:", font=("Helvetica", 12, "bold")).grid(row=8, column=0, sticky="w", pady=(10, 4))
+        ctk.CTkLabel(form, text="Đáp án chính xác:", font=(FONT, 12, "bold")).grid(row=8, column=0, sticky="w", pady=(10, 4))
         self.correct_var = ctk.StringVar(value="A")
         self.correct_segment = ctk.CTkSegmentedButton(
             form,
@@ -302,7 +303,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top_row,
             text=f"📂 Ngân hàng câu hỏi: {subj_name}",
-            font=("Helvetica", 18, "bold")
+            font=(FONT, 18, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         btn_box = ctk.CTkFrame(top_row, fg_color="transparent")
@@ -313,8 +314,8 @@ class SubjectBankDialog(ctk.CTkToplevel):
             text="📥 Import file (.docx/.txt)",
             width=145,
             height=32,
-            fg_color="#17a2b8",
-            hover_color="#138496",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._open_import
         ).pack(side="left", padx=(0, 6))
 
@@ -323,8 +324,8 @@ class SubjectBankDialog(ctk.CTkToplevel):
             text="➕ Thêm câu hỏi",
             width=115,
             height=32,
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             command=self._open_add
         ).pack(side="left", padx=(0, 6))
 
@@ -342,7 +343,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         self.stats_label = ctk.CTkLabel(
             header,
             text="⏳ Đang tải số lượng câu hỏi...",
-            font=("Helvetica", 12),
+            font=(FONT, 12),
             text_color="gray60"
         )
         self.stats_label.grid(row=1, column=0, padx=15, pady=(0, 10), sticky="w")
@@ -380,8 +381,8 @@ class SubjectBankDialog(ctk.CTkToplevel):
             text="🔄",
             width=36,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._load_questions
         ).grid(row=0, column=2)
 
@@ -393,7 +394,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         self.loading_label = ctk.CTkLabel(
             self.scroll_frame,
             text="⏳ Đang nạp danh sách câu hỏi của ngân hàng...",
-            font=("Helvetica", 13)
+            font=(FONT, 13)
         )
         self.loading_label.pack(pady=40)
 
@@ -405,7 +406,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         self.count_label = ctk.CTkLabel(
             bottom_bar,
             text="",
-            font=("Helvetica", 12, "bold"),
+            font=(FONT, 12, "bold"),
             text_color="gray60"
         )
         self.count_label.grid(row=0, column=0, sticky="w")
@@ -475,7 +476,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
             ctk.CTkLabel(
                 self.scroll_frame,
                 text=msg,
-                font=("Helvetica", 13),
+                font=(FONT, 13),
                 text_color="gray60"
             ).pack(pady=40)
             self.count_label.configure(text=f"Hiển thị 0/{len(self.questions)} câu hỏi")
@@ -499,7 +500,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top,
             text=f"Câu {idx} (ID #{q.get('id')}):",
-            font=("Helvetica", 13, "bold")
+            font=(FONT, 13, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         diff = q.get("difficulty", "MEDIUM")
@@ -513,7 +514,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top,
             text=f" {diff} ",
-            font=("Helvetica", 10, "bold"),
+            font=(FONT, 10, "bold"),
             fg_color=diff_bg,
             text_color=diff_fg,
             corner_radius=4
@@ -528,7 +529,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
             text="✏️ Sửa",
             width=55,
             height=26,
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             fg_color=PRIMARY_COLOR,
             hover_color=PRIMARY_HOVER,
             command=lambda q_data=q: self._edit_question(q_data)
@@ -539,9 +540,10 @@ class SubjectBankDialog(ctk.CTkToplevel):
             text="🗑️ Xóa",
             width=55,
             height=26,
-            font=("Helvetica", 11),
-            fg_color=DANGER_COLOR,
-            hover_color="#bd2130",
+            font=(FONT, 11),
+            fg_color="#472A39",
+            hover_color="#5B3245",
+            text_color=DANGER_COLOR,
             command=lambda q_data=q: self._delete_question(q_data)
         ).pack(side="left")
 
@@ -549,7 +551,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             card,
             text=q.get("content", ""),
-            font=("Helvetica", 13),
+            font=(FONT, 13),
             justify="left",
             anchor="w",
             wraplength=800
@@ -583,7 +585,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
             lbl = ctk.CTkLabel(
                 opt_row,
                 text=f"{prefix} {opt_text}",
-                font=("Helvetica", 12, font_weight),
+                font=(FONT, 12, font_weight),
                 text_color=txt_color,
                 justify="left",
                 anchor="w",
@@ -702,11 +704,13 @@ class QuestionBankPanel(ctk.CTkFrame):
         super().__init__(master, **kwargs)
         self.connection = connection
         self.token = token
+        self.worker = RequestWorker(connection, token)
         self.subjects_cache: List[Dict[str, Any]] = []
         self.questions_cache: List[Dict[str, Any]] = []
 
         self._build_ui()
         self.refresh_data()
+        self.poll_job = self.after(75, self._poll)
 
     def _build_ui(self):
         self.grid_rowconfigure(2, weight=1)
@@ -719,8 +723,8 @@ class QuestionBankPanel(ctk.CTkFrame):
 
         ctk.CTkLabel(
             header,
-            text="📝 Quản lý Ngân hàng Câu hỏi",
-            font=("Helvetica", 20, "bold")
+            text="Ngân hàng câu hỏi",
+            font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         # 2. Controls & Actions Toolbar
@@ -746,8 +750,8 @@ class QuestionBankPanel(ctk.CTkFrame):
             text="🔄",
             width=40,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self.refresh_data
         )
         self.refresh_btn.grid(row=0, column=1)
@@ -761,15 +765,15 @@ class QuestionBankPanel(ctk.CTkFrame):
             text="👁️ Mở ngân hàng môn",
             width=150,
             height=34,
-            fg_color="#17a2b8",
-            hover_color="#138496",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._open_selected_bank
         )
         self.open_btn.grid(row=0, column=0, padx=(0, 6))
 
         self.import_btn = ctk.CTkButton(
             right_box,
-            text="📥 Import file",
+            text="Nhập tệp",
             width=115,
             height=34,
             fg_color=PRIMARY_COLOR,
@@ -783,8 +787,8 @@ class QuestionBankPanel(ctk.CTkFrame):
             text="➕ Thêm câu hỏi",
             width=120,
             height=34,
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             command=self._open_add_dialog
         )
         self.add_btn.grid(row=0, column=2)
@@ -822,10 +826,12 @@ class QuestionBankPanel(ctk.CTkFrame):
         self.tree.column("hard", width=70, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
         self.tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         # Double click to open bank
         self.tree.bind("<Double-1>", lambda event: self._open_selected_bank())
@@ -835,25 +841,29 @@ class QuestionBankPanel(ctk.CTkFrame):
         self.status_label = ctk.CTkLabel(
             self,
             text="Đang tải danh sách ngân hàng...",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")
 
+    def _poll(self):
+        self.poll_job = self.after(75, self._poll)
+        self.worker.dispatch()
+
     def refresh_data(self):
-        self.status_label.configure(text="Đang làm mới dữ liệu...")
+        if self.refresh_btn.cget("state") == "disabled":
+            return
+        self.refresh_btn.configure(state="disabled")
+        self.status_label.configure(text="Đang làm mới dữ liệu…")
+        self.worker.request("GET_SUBJECTS", {}, self._load_related_data)
 
-        def worker():
-            try:
-                s_resp = self.connection.send_request("GET_SUBJECTS", token=self.token)
-                q_resp = self.connection.send_request("GET_QUESTIONS", token=self.token)
-                self.after(0, lambda: self._on_data_loaded(s_resp, q_resp))
-            except Exception as e:
-                self.after(0, lambda: self._on_error(str(e)))
-
-        threading.Thread(target=worker, daemon=True).start()
+    def _load_related_data(self, response):
+        self.worker.request(
+            "GET_QUESTIONS", {}, lambda related: self._on_data_loaded(response, related),
+        )
 
     def _on_data_loaded(self, s_resp, q_resp):
+        self.refresh_btn.configure(state="normal")
         if s_resp and s_resp.get("status") == "SUCCESS":
             self.subjects_cache = s_resp.get("data") or []
         else:
@@ -865,10 +875,6 @@ class QuestionBankPanel(ctk.CTkFrame):
             self.questions_cache = []
 
         self._apply_filter()
-
-    def _on_error(self, err):
-        self.status_label.configure(text=f"Lỗi: {err}")
-        show_error("Lỗi kết nối", err, parent=self)
 
     def _apply_filter(self):
         query = self.search_entry.get().strip().lower()
@@ -963,3 +969,8 @@ class QuestionBankPanel(ctk.CTkFrame):
             initial_subject_id=init_id,
             on_save_success=self.refresh_data
         )
+
+    def destroy(self):
+        self.after_cancel(self.poll_job)
+        self.worker.stop()
+        super().destroy()

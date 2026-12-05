@@ -11,7 +11,7 @@ from client.ui.admin.subject_management import SubjectDialog
 from client.network import ServerConnection
 from client.ui.utils import (
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR, WARNING_COLOR,
-    style_treeview, show_error, show_info, show_warning, ask_yes_no
+    BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
 from common.parser import QuestionParser
 
@@ -72,7 +72,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top_row,
             text=f"📋 {self.exam_data.get('title')}",
-            font=("Helvetica", 17, "bold")
+            font=(FONT, 17, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         # Export Word button
@@ -81,8 +81,8 @@ class ViewExamDialog(ctk.CTkToplevel):
             text="📥 Xuất Word (.docx)",
             width=140,
             height=32,
-            fg_color="#17a2b8",
-            hover_color="#138496",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._export_to_docx
         ).grid(row=0, column=1, sticky="e")
 
@@ -105,13 +105,13 @@ class ViewExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             info_row,
             text=f"Môn học: {subj_name}   |   Thời gian: {duration} phút   |   Số lượng: {total_q} câu hỏi   |   Trạng thái: ",
-            font=("Helvetica", 12)
+            font=(FONT, 12)
         ).pack(side="left")
 
         status_badge = ctk.CTkLabel(
             info_row,
             text=f" {status} ",
-            font=("Helvetica", 11, "bold"),
+            font=(FONT, 11, "bold"),
             fg_color=bg_col,
             text_color=fg_col,
             corner_radius=6
@@ -126,7 +126,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         self.loading_label = ctk.CTkLabel(
             self.scroll_frame,
             text="⏳ Đang tải nội dung câu hỏi trong đề thi...",
-            font=("Helvetica", 13)
+            font=(FONT, 13)
         )
         self.loading_label.pack(pady=40)
 
@@ -138,7 +138,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         self.count_label = ctk.CTkLabel(
             btn_bar,
             text="",
-            font=("Helvetica", 12, "bold"),
+            font=(FONT, 12, "bold"),
             text_color="gray60"
         )
         self.count_label.grid(row=0, column=0, sticky="w")
@@ -174,7 +174,7 @@ class ViewExamDialog(ctk.CTkToplevel):
             ctk.CTkLabel(
                 self.scroll_frame,
                 text=f"❌ {err_msg}",
-                font=("Helvetica", 13),
+                font=(FONT, 13),
                 text_color=DANGER_COLOR
             ).pack(pady=30)
             return
@@ -184,7 +184,7 @@ class ViewExamDialog(ctk.CTkToplevel):
             ctk.CTkLabel(
                 self.scroll_frame,
                 text="ℹ️ Đề thi này hiện chưa có câu hỏi nào.",
-                font=("Helvetica", 13),
+                font=(FONT, 13),
                 text_color="gray60"
             ).pack(pady=40)
             return
@@ -208,7 +208,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top,
             text=f"Câu {order_num}:",
-            font=("Helvetica", 13, "bold")
+            font=(FONT, 13, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         diff = q.get("difficulty", "MEDIUM")
@@ -222,7 +222,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             top,
             text=f" {diff} ",
-            font=("Helvetica", 10, "bold"),
+            font=(FONT, 10, "bold"),
             fg_color=diff_bg,
             text_color=diff_fg,
             corner_radius=4
@@ -232,7 +232,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             card,
             text=q.get("content", ""),
-            font=("Helvetica", 13),
+            font=(FONT, 13),
             justify="left",
             anchor="w",
             wraplength=760
@@ -266,7 +266,7 @@ class ViewExamDialog(ctk.CTkToplevel):
             lbl = ctk.CTkLabel(
                 opt_row,
                 text=f"{prefix} {opt_text}",
-                font=("Helvetica", 12, font_weight),
+                font=(FONT, 12, font_weight),
                 text_color=txt_color,
                 justify="left",
                 anchor="w",
@@ -369,7 +369,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             self,
             text="Tạo Đề Thi Mới",
-            font=("Helvetica", 18, "bold")
+            font=(FONT, 18, "bold")
         ).grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
         # Container
@@ -378,7 +378,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         container.grid_columnconfigure(0, weight=1)
 
         # Exam Title
-        ctk.CTkLabel(container, text="Tên đề thi:", font=("Helvetica", 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(container, text="Tên đề thi:", font=(FONT, 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
         self.title_entry = ctk.CTkEntry(container, height=36, placeholder_text="Ví dụ: Kiểm tra giữa kỳ Mạng máy tính")
         self.title_entry.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
@@ -388,7 +388,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         row2.grid_columnconfigure((0, 1), weight=1)
 
         # Subject
-        ctk.CTkLabel(row2, text="Môn học:", font=("Helvetica", 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(row2, text="Môn học:", font=(FONT, 12, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 2))
         self.subject_map = {}
         subj_names = []
         for s in self.subjects:
@@ -410,7 +410,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         self.subj_menu.grid(row=1, column=0, sticky="ew", padx=(0, 10))
 
         # Duration (minutes)
-        ctk.CTkLabel(row2, text="Thời gian làm bài (phút):", font=("Helvetica", 12, "bold")).grid(row=0, column=1, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(row2, text="Thời gian làm bài (phút):", font=(FONT, 12, "bold")).grid(row=0, column=1, sticky="w", pady=(0, 2))
         self.duration_entry = ctk.CTkEntry(row2, height=36, placeholder_text="Ví dụ: 30")
         self.duration_entry.grid(row=1, column=1, sticky="ew")
         self.duration_entry.insert(0, "30")
@@ -432,7 +432,7 @@ class CreateExamDialog(ctk.CTkToplevel):
             self.camera_threshold_entries[key] = entry
 
         # Mode Selection Tab
-        ctk.CTkLabel(container, text="Phương thức chọn câu hỏi:", font=("Helvetica", 12, "bold")).grid(row=3, column=0, sticky="w", pady=(5, 4))
+        ctk.CTkLabel(container, text="Phương thức chọn câu hỏi:", font=(FONT, 12, "bold")).grid(row=3, column=0, sticky="w", pady=(5, 4))
         self.mode_var = ctk.StringVar(value="RANDOM")
         self.mode_segmented = ctk.CTkSegmentedButton(
             container,
@@ -448,7 +448,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         self.random_frame.grid(row=5, column=0, sticky="ew", pady=(5, 10))
         self.random_frame.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(self.random_frame, text="Số lượng câu hỏi ngẫu nhiên:", font=("Helvetica", 12)).grid(row=0, column=0, sticky="w", pady=(0, 2))
+        ctk.CTkLabel(self.random_frame, text="Số lượng câu hỏi ngẫu nhiên:", font=(FONT, 12)).grid(row=0, column=0, sticky="w", pady=(0, 2))
         self.num_questions_entry = ctk.CTkEntry(self.random_frame, height=36, placeholder_text="Ví dụ: 10")
         self.num_questions_entry.grid(row=1, column=0, sticky="ew")
         self.num_questions_entry.insert(0, "10")
@@ -460,7 +460,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             self.manual_frame,
             text="Chọn các câu hỏi từ ngân hàng (click để chọn/bỏ chọn):",
-            font=("Helvetica", 12)
+            font=(FONT, 12)
         ).pack(anchor="w", pady=(0, 4))
 
         # Treeview for selecting questions
@@ -490,7 +490,7 @@ class CreateExamDialog(ctk.CTkToplevel):
 
         self.q_tree.bind("<ButtonRelease-1>", self._toggle_question_selection)
 
-        self.manual_count_label = ctk.CTkLabel(self.manual_frame, text="Đã chọn: 0 câu", font=("Helvetica", 11, "bold"))
+        self.manual_count_label = ctk.CTkLabel(self.manual_frame, text="Đã chọn: 0 câu", font=(FONT, 11, "bold"))
         self.manual_count_label.pack(anchor="e", pady=(4, 0))
 
         # Frame for FILE IMPORT mode
@@ -528,7 +528,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         self.file_status_label = ctk.CTkLabel(
             self.file_frame,
             text="Chưa chọn tệp. Hãy chọn file .docx hoặc .txt để nạp toàn bộ câu hỏi vào đề thi.",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.file_status_label.pack(anchor="w", pady=(0, 4))
@@ -570,8 +570,8 @@ class CreateExamDialog(ctk.CTkToplevel):
         self.create_btn = ctk.CTkButton(
             btn_frame,
             text="Tạo đề thi",
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             command=self._create_exam,
             height=38
         )
@@ -829,14 +829,22 @@ class ExamCreatorPanel(ctk.CTkFrame):
 
         ctk.CTkLabel(
             header,
-            text="📋 Quản lý Đề thi",
-            font=("Helvetica", 20, "bold")
+            text="Quản lý đề thi",
+            font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         # 2. Controls & Actions Toolbar
-        ctk.CTkButton(header, text="➕ Thêm môn học", command=self._open_subject_dialog).grid(
-            row=0, column=1, sticky="e",
+        header_actions = ctk.CTkFrame(header, fg_color="transparent")
+        header_actions.grid(row=0, column=1, sticky="e")
+        ctk.CTkButton(
+            header_actions, text="+ Thêm môn học", height=38, fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER, command=self._open_subject_dialog,
+        ).pack(side="left", padx=(0, 8))
+        self.create_btn = ctk.CTkButton(
+            header_actions, text="+ Tạo đề thi", height=38, command=self._open_create_dialog,
         )
+        self.create_btn.pack(side="left")
+
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
         toolbar.grid_columnconfigure(0, weight=1)
@@ -870,8 +878,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
             text="🔄",
             width=40,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self.refresh_data
         )
         self.refresh_btn.grid(row=0, column=2)
@@ -885,22 +893,11 @@ class ExamCreatorPanel(ctk.CTkFrame):
             text="👁️ Xem đề",
             width=90,
             height=34,
-            fg_color="#17a2b8",
-            hover_color="#138496",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._view_selected_exam
         )
         self.view_btn.grid(row=0, column=0, padx=(0, 6))
-
-        self.create_btn = ctk.CTkButton(
-            right_box,
-            text="➕ Tạo đề",
-            width=85,
-            height=34,
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
-            command=self._open_create_dialog
-        )
-        self.create_btn.grid(row=0, column=1, padx=(0, 6))
 
         self.start_btn = ctk.CTkButton(
             right_box,
@@ -918,8 +915,9 @@ class ExamCreatorPanel(ctk.CTkFrame):
             text="⏹️ Kết thúc",
             width=90,
             height=34,
-            fg_color=WARNING_COLOR,
-            hover_color="#d3680e",
+            fg_color="#493724",
+            hover_color="#5B452C",
+            text_color=WARNING_COLOR,
             command=self._end_selected_exam
         )
         self.end_btn.grid(row=0, column=3, padx=(0, 6))
@@ -929,8 +927,9 @@ class ExamCreatorPanel(ctk.CTkFrame):
             text="🗑️ Xóa",
             width=65,
             height=34,
-            fg_color=DANGER_COLOR,
-            hover_color="#bd2130",
+            fg_color="#472A39",
+            hover_color="#5B3245",
+            text_color=DANGER_COLOR,
             command=self._delete_selected_exam
         )
         self.delete_btn.grid(row=0, column=4)
@@ -970,10 +969,12 @@ class ExamCreatorPanel(ctk.CTkFrame):
         self.tree.column("end_time", width=130, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
         self.tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         # Double click to view exam
         self.tree.bind("<Double-1>", lambda e: self._view_selected_exam())
@@ -983,7 +984,7 @@ class ExamCreatorPanel(ctk.CTkFrame):
         self.status_label = ctk.CTkLabel(
             self,
             text="Đang tải danh sách đề thi...",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")

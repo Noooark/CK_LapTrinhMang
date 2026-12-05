@@ -7,7 +7,7 @@ import customtkinter as ctk
 from client.network import ServerConnection
 from client.ui.utils import (
     PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
-    style_treeview, show_error, show_info
+    BG_BORDER, BG_DARK, BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info
 )
 
 
@@ -15,13 +15,13 @@ class StatBadge(ctk.CTkFrame):
     """Small metric display card."""
 
     def __init__(self, master, label: str, value: str, color: str, **kwargs):
-        super().__init__(master, corner_radius=10, fg_color=("gray85", "#242830"), **kwargs)
+        super().__init__(master, corner_radius=12, fg_color=BG_DARK, border_width=1, border_color=BG_BORDER, **kwargs)
         self.grid_columnconfigure(0, weight=1)
 
         self.val_label = ctk.CTkLabel(
             self,
             text=value,
-            font=("Helvetica", 20, "bold"),
+            font=(FONT, 20, "bold"),
             text_color=color
         )
         self.val_label.pack(pady=(12, 2))
@@ -29,7 +29,7 @@ class StatBadge(ctk.CTkFrame):
         self.lbl_label = ctk.CTkLabel(
             self,
             text=label,
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color=("gray40", "gray70")
         )
         self.lbl_label.pack(pady=(0, 12))
@@ -65,8 +65,8 @@ class ResultViewerPanel(ctk.CTkFrame):
 
         ctk.CTkLabel(
             header,
-            text="📊 Kết Quả Thi & Thống Kê",
-            font=("Helvetica", 20, "bold")
+            text="Kết quả thi",
+            font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         # 2. Exam Selector toolbar
@@ -74,7 +74,7 @@ class ResultViewerPanel(ctk.CTkFrame):
         selector_frame.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
         selector_frame.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(selector_frame, text="Chọn đề thi:", font=("Helvetica", 13, "bold")).grid(row=0, column=0, padx=(0, 10), sticky="w")
+        ctk.CTkLabel(selector_frame, text="Chọn đề thi:", font=(FONT, 13, "bold")).grid(row=0, column=0, padx=(0, 10), sticky="w")
 
         self.exam_map = {}
         self.exam_select_var = ctk.StringVar(value="-- Đang tải danh sách đề thi --")
@@ -93,8 +93,8 @@ class ResultViewerPanel(ctk.CTkFrame):
             text="🔄 Làm mới",
             width=90,
             height=36,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self._reload_current_exam
         )
         self.refresh_btn.grid(row=0, column=2, padx=(10, 0), sticky="e")
@@ -136,30 +136,32 @@ class ResultViewerPanel(ctk.CTkFrame):
         style_treeview(style)
 
         self.tree.heading("id", text="Mã KQ")
-        self.tree.heading("student_name", text="Thí sinh (Học sinh/Sinh viên)")
-        self.tree.heading("score", text="Điểm số (Thang 10)")
+        self.tree.heading("student_name", text="Thí sinh")
+        self.tree.heading("score", text="Điểm / 10")
         self.tree.heading("correct", text="Số câu đúng")
         self.tree.heading("total", text="Tổng số câu")
         self.tree.heading("submitted_at", text="Thời gian nộp bài")
 
         self.tree.column("id", width=60, anchor="center")
-        self.tree.column("student_name", width=260, anchor="w")
-        self.tree.column("score", width=140, anchor="center")
-        self.tree.column("correct", width=120, anchor="center")
-        self.tree.column("total", width=120, anchor="center")
-        self.tree.column("submitted_at", width=180, anchor="center")
+        self.tree.column("student_name", width=208, anchor="w")
+        self.tree.column("score", width=98, anchor="center")
+        self.tree.column("correct", width=110, anchor="center")
+        self.tree.column("total", width=110, anchor="center")
+        self.tree.column("submitted_at", width=167, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
         self.tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         # 5. Status footer
         self.status_label = ctk.CTkLabel(
             self,
             text="",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.status_label.grid(row=4, column=0, padx=20, pady=(0, 10), sticky="w")

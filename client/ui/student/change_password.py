@@ -3,16 +3,20 @@ from typing import Dict, Any
 import customtkinter as ctk
 
 from client.network import ServerConnection
-from client.ui.utils import PRIMARY_COLOR, PRIMARY_HOVER, show_error, show_info
+from client.ui.utils import (
+    FONT, PRIMARY_COLOR, PRIMARY_HOVER, BG_DARK, BG_BORDER, BG_ELEVATED, BG_HOVER,
+    TEXT_PRIMARY, TEXT_MUTED, TEXT_SUBTLE, CARD_LIGHT, show_error, show_info
+)
 
 
 class ChangePasswordPanel(ctk.CTkFrame):
     """
     Panel allowing students to update their account password.
+    Modern centered card design with elevated inputs and feedback.
     """
 
     def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
-        super().__init__(master, **kwargs)
+        super().__init__(master, fg_color="transparent", **kwargs)
         self.connection = connection
         self.token = token
 
@@ -22,49 +26,119 @@ class ChangePasswordPanel(ctk.CTkFrame):
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
-        # Header
+        # ── 1. Page Header ─────────────────────────────────────────────
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, padx=20, pady=(15, 10), sticky="ew")
+        header.grid(row=0, column=0, padx=24, pady=(20, 10), sticky="ew")
 
         ctk.CTkLabel(
             header,
-            text="🔑 Đổi Mật Khẩu",
-            font=("Helvetica", 20, "bold")
+            text="Đổi mật khẩu",
+            font=(FONT, 28, "bold"),
+            text_color=(TEXT_PRIMARY, TEXT_PRIMARY)
         ).pack(anchor="w")
 
-        # Centered form card
-        card = ctk.CTkFrame(self, width=420, corner_radius=12, fg_color=("gray85", "#242830"))
-        card.grid(row=1, column=0, padx=20, pady=20)
+        ctk.CTkLabel(
+            header,
+            text="Nhập mật khẩu hiện tại để đặt mật khẩu mới.",
+            font=(FONT, 12),
+            text_color=("gray50", TEXT_MUTED)
+        ).pack(anchor="w", pady=(2, 0))
+
+        # ── 2. Centered Form Card ─────────────────────────────────────
+        card_outer = ctk.CTkFrame(
+            self,
+            width=460,
+            corner_radius=16,
+            fg_color=(CARD_LIGHT, BG_DARK),
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER)
+        )
+        card_outer.grid(row=1, column=0, padx=24, pady=20)
+        card_outer.grid_columnconfigure(0, weight=1)
+
+        card = ctk.CTkFrame(card_outer, fg_color="transparent")
+        card.grid(row=0, column=0, padx=32, pady=(24, 28), sticky="nsew")
         card.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(card, text="Thay đổi mật khẩu đăng nhập", font=("Helvetica", 14, "bold")).grid(row=0, column=0, padx=25, pady=(25, 15), sticky="w")
-
         # Current password
-        ctk.CTkLabel(card, text="Mật khẩu hiện tại:", font=("Helvetica", 12)).grid(row=1, column=0, padx=25, pady=(5, 2), sticky="w")
-        self.old_pwd_entry = ctk.CTkEntry(card, width=320, height=38, show="*")
-        self.old_pwd_entry.grid(row=2, column=0, padx=25, pady=(0, 10))
+        ctk.CTkLabel(
+            card,
+            text="Mật khẩu hiện tại",
+            font=(FONT, 12, "bold"),
+            text_color=("gray30", TEXT_SUBTLE)
+        ).grid(row=1, column=0, sticky="w", pady=(0, 4))
+
+        self.old_pwd_entry = ctk.CTkEntry(
+            card,
+            placeholder_text="Nhập mật khẩu đang dùng",
+            show="*",
+            width=360,
+            height=44,
+            corner_radius=10,
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER),
+            fg_color=(CARD_LIGHT, BG_ELEVATED),
+            font=(FONT, 13)
+        )
+        self.old_pwd_entry.grid(row=2, column=0, sticky="ew", pady=(0, 14))
 
         # New password
-        ctk.CTkLabel(card, text="Mật khẩu mới:", font=("Helvetica", 12)).grid(row=3, column=0, padx=25, pady=(5, 2), sticky="w")
-        self.new_pwd_entry = ctk.CTkEntry(card, width=320, height=38, show="*")
-        self.new_pwd_entry.grid(row=4, column=0, padx=25, pady=(0, 10))
+        ctk.CTkLabel(
+            card,
+            text="Mật khẩu mới",
+            font=(FONT, 12, "bold"),
+            text_color=("gray30", TEXT_SUBTLE)
+        ).grid(row=3, column=0, sticky="w", pady=(0, 4))
+
+        self.new_pwd_entry = ctk.CTkEntry(
+            card,
+            placeholder_text="Tối thiểu 4 ký tự",
+            show="*",
+            width=360,
+            height=44,
+            corner_radius=10,
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER),
+            fg_color=(CARD_LIGHT, BG_ELEVATED),
+            font=(FONT, 13)
+        )
+        self.new_pwd_entry.grid(row=4, column=0, sticky="ew", pady=(0, 14))
 
         # Confirm new password
-        ctk.CTkLabel(card, text="Xác nhận mật khẩu mới:", font=("Helvetica", 12)).grid(row=5, column=0, padx=25, pady=(5, 2), sticky="w")
-        self.confirm_pwd_entry = ctk.CTkEntry(card, width=320, height=38, show="*")
-        self.confirm_pwd_entry.grid(row=6, column=0, padx=25, pady=(0, 15))
+        ctk.CTkLabel(
+            card,
+            text="Xác nhận mật khẩu mới",
+            font=(FONT, 12, "bold"),
+            text_color=("gray30", TEXT_SUBTLE)
+        ).grid(row=5, column=0, sticky="w", pady=(0, 4))
+
+        self.confirm_pwd_entry = ctk.CTkEntry(
+            card,
+            placeholder_text="Nhập lại mật khẩu mới",
+            show="*",
+            width=360,
+            height=44,
+            corner_radius=10,
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER),
+            fg_color=(CARD_LIGHT, BG_ELEVATED),
+            font=(FONT, 13)
+        )
+        self.confirm_pwd_entry.grid(row=6, column=0, sticky="ew", pady=(0, 20))
+        self.confirm_pwd_entry.bind("<Return>", lambda _: self._do_change_password())
 
         # Submit button
         self.submit_btn = ctk.CTkButton(
             card,
             text="Cập nhật mật khẩu",
-            width=320,
-            height=40,
+            height=46,
+            corner_radius=10,
             fg_color=PRIMARY_COLOR,
             hover_color=PRIMARY_HOVER,
+            font=(FONT, 14, "bold"),
             command=self._do_change_password
         )
-        self.submit_btn.grid(row=7, column=0, padx=25, pady=(5, 25))
+        self.submit_btn.grid(row=7, column=0, sticky="ew")
 
     def _do_change_password(self):
         old_pwd = self.old_pwd_entry.get().strip()
@@ -83,7 +157,7 @@ class ChangePasswordPanel(ctk.CTkFrame):
             show_error("Mật khẩu yếu", "Mật khẩu mới phải có ít nhất 4 ký tự!", parent=self)
             return
 
-        self.submit_btn.configure(state="disabled", text="Đang xử lý...")
+        self.submit_btn.configure(state="disabled", text="⏳  Đang xử lý...")
 
         def worker():
             try:

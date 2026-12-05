@@ -68,9 +68,27 @@ python -m server.main
 python -m client.main
 ```
 
+## Quản lý lớp học
+
+Trên máy chạy MySQL, áp dụng hai migration sau vào cơ sở dữ liệu QuizApp, rồi khởi động
+lại server và client với mã mới. Nếu đã có bảng lớp học, lệnh đầu có thể chạy lại an toàn.
+
+```powershell
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_class_management.sql"
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_classroom_access.sql"
+```
+
+Với XAMPP, chọn cơ sở dữ liệu `quiz_app` trong phpMyAdmin rồi nhập hai tệp SQL theo thứ tự trên.
+
+- **Giáo viên → Lớp học** tạo lớp, sao chép mã tham gia, xem danh sách và thêm hoặc gỡ học sinh.
+  Khi thêm thủ công, nhập đúng tên đăng nhập của học sinh.
+- **Sinh viên → Lớp của tôi** nhập mã 8 ký tự do giáo viên gửi và xem các lớp đã tham gia.
+- **Admin → Lớp học** tra cứu lớp theo tên hoặc giáo viên. Với lớp cũ chưa có người phụ trách,
+  chọn lớp và bấm **Phân công giáo viên**. Danh sách học sinh hiện có được giữ lại.
+
 ## Môn học và giám sát
 
-- Ba môn ban đầu là dữ liệu mẫu. **Giáo viên → Quản lý đề thi → Thêm môn học** tạo môn do giáo viên đang đăng nhập phụ trách. Môn mới xuất hiện trong danh sách chọn khi tạo đề. **Admin → Quản lý môn học** quản lý môn và phân công giáo viên.
+- Ba môn ban đầu là dữ liệu mẫu. **Giáo viên → Quản lý đề thi → Thêm môn học** tạo môn do giáo viên đang đăng nhập phụ trách. Môn mới xuất hiện trong danh sách chọn khi tạo đề. Môn học tiếp tục dùng cho ngân hàng câu hỏi và đề thi.
 - Màn hình thi phóng to trong vùng làm việc Windows, giữ nút **X** và Taskbar. Rời cửa sổ từ 2,5 giây tạo cảnh báo. Các cảnh báo hiện giữa màn hình, có nút **Tiếp tục làm bài**. [Giám sát cửa sổ và heartbeat](docs/ANTI_CHEAT_PHASE1.md)
 - Đề yêu cầu webcam có bước kiểm tra trước khi thi. Camera phát hiện thiếu khuôn mặt, nhiều khuôn mặt, ảnh khó quan sát và mất tín hiệu. Mô hình YOLOX bổ sung nhận diện điện thoại theo nhiều góc. [Giám sát camera](docs/ANTI_CHEAT_PHASE2_CAMERA.md)
 - Với đề bật **Bắt buộc lưu ảnh bằng chứng**, học viên chấp nhận điều kiện khi bật camera. Ảnh cảnh báo được gửi qua TLS và giáo viên phụ trách bấm **👁** để xem. [Cài TLS, tải mô hình điện thoại và demo hai Client](docs/CAMERA_EVIDENCE.md)

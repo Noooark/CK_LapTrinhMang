@@ -16,7 +16,6 @@ from client.ui.login_frame import LoginFrame
 from client.ui.admin.admin_dashboard import AdminDashboard
 from client.ui.teacher.teacher_dashboard import TeacherDashboard
 from client.ui.student.student_dashboard import StudentDashboard
-from client.ui.utils import ask_yes_no
 
 
 class QuizApp(ctk.CTk):
@@ -148,7 +147,7 @@ def main():
     logging.basicConfig(level=logging.INFO)
     # Appearance and theme configuration
     ctk.set_appearance_mode("Dark")
-    ctk.set_default_color_theme("blue")
+    ctk.set_default_color_theme(os.path.join(PROJECT_ROOT, "client", "ui", "quiz_theme.json"))
 
     app = QuizApp()
     app.mainloop()

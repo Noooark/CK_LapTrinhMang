@@ -10,7 +10,7 @@ from PIL import Image
 from common.camera import CAMERA_EVENTS
 from common.snapshots import MAX_BASE64_CHARS, MAX_HEIGHT, MAX_WIDTH
 from client.request_worker import RequestWorker
-from client.ui.utils import PRIMARY_COLOR, WARNING_COLOR
+from client.ui.utils import ACCENT_TEXT, BG_ELEVATED, BG_HOVER, FONT, WARNING_COLOR, style_treeview
 
 
 EVENT_LABELS = {
@@ -45,21 +45,24 @@ class MonitoringPanel(ctk.CTkFrame):
         self.snapshot_pending = False
         self.snapshot_window = None
 
+        ctk.CTkLabel(self, text="Giám sát kỳ thi", font=(FONT, 28, "bold")).pack(
+            anchor="w", padx=20, pady=(18, 3),
+        )
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.pack(fill="x", padx=14, pady=12)
         self.exam_menu = ctk.CTkComboBox(toolbar, width=370, values=["Đang tải đề thi…"],
                                         state="readonly", command=self._select_exam)
         self.exam_menu.set("Đang tải đề thi…")
         self.exam_menu.pack(side="left")
-        ctk.CTkButton(toolbar, text="Tải lại đề thi", command=self._load_exams).pack(side="left", padx=10)
+        ctk.CTkButton(toolbar, text="Tải lại đề thi", fg_color=BG_ELEVATED, hover_color=BG_HOVER, command=self._load_exams).pack(side="left", padx=10)
         self.notice = ctk.CTkLabel(self, text="", text_color=WARNING_COLOR,
-                                   font=("Helvetica", 15, "bold"), anchor="w")
+                                   font=(FONT, 15, "bold"), anchor="w")
         self.notice.pack(fill="x", padx=14)
-        self.status = self._tree(("Sinh viên", "Bắt đầu", "Trạng thái", "Camera", "Heartbeat cuối",
+        self.status = self._tree("Lượt thi", ("Sinh viên", "Bắt đầu", "Trạng thái", "Camera", "Heartbeat cuối",
                                   "Số cảnh báo", "Cảnh báo gần nhất", "Thời điểm"))
-        self.history = self._tree(("Thời gian", "Sinh viên", "Sự kiện", "Thời lượng", "Trạng thái"))
+        self.history = self._tree("Lịch sử cảnh báo", ("Thời gian", "Sinh viên", "Sự kiện", "Thời lượng", "Trạng thái"))
         self.history.bind("<ButtonRelease-1>", self._open_history_status, add="+")
-        self.snapshot_hint = ctk.CTkLabel(self, text="", anchor="w", font=("Helvetica", 12))
+        self.snapshot_hint = ctk.CTkLabel(self, text="", anchor="w", font=(FONT, 12))
         self.snapshot_hint.pack(fill="x", padx=14)
 
         actions = ctk.CTkFrame(self, fg_color="transparent")
@@ -75,13 +78,15 @@ class MonitoringPanel(ctk.CTkFrame):
         self._load_exams()
         self.poll_job = self.after(100, self._poll)
 
-    def _tree(self, headings):
+    def _tree(self, title, headings):
+        ctk.CTkLabel(self, text=title, font=(FONT, 13, "bold")).pack(anchor="w", padx=20)
         frame = ctk.CTkFrame(self)
         frame.pack(fill="both", expand=True, padx=14, pady=5)
         style = ttk.Style(self)
-        style.configure("Monitoring.Treeview", font=("Segoe UI", 11),
+        style_treeview(style)
+        style.configure("Monitoring.Treeview", font=(FONT, 10),
                         rowheight=round(self._apply_widget_scaling(27)))
-        style.configure("Monitoring.Treeview.Heading", font=("Segoe UI", 11, "bold"))
+        style.configure("Monitoring.Treeview.Heading", font=(FONT, 10, "bold"))
         tree = ttk.Treeview(frame, columns=headings, show="headings", selectmode="browse", height=7,
                             style="Monitoring.Treeview")
         for heading in headings:
@@ -95,7 +100,7 @@ class MonitoringPanel(ctk.CTkFrame):
         tree.grid(row=0, column=0, sticky="nsew")
         vertical.grid(row=0, column=1, sticky="ns")
         horizontal.grid(row=1, column=0, sticky="ew")
-        tree.tag_configure("unreviewed", background="#fff0cd", foreground="#573900")
+        tree.tag_configure("unreviewed", background="#3C2D27", foreground=WARNING_COLOR)
         return tree
 
     def _load_exams(self):
@@ -240,18 +245,18 @@ class MonitoringPanel(ctk.CTkFrame):
         except (OSError, ValueError, Image.DecompressionBombError):
             dialog = self._snapshot_dialog()
             ctk.CTkLabel(dialog, text="Ảnh bằng chứng không còn khả dụng",
-                         font=("Helvetica", 18, "bold"), text_color=WARNING_COLOR).pack(padx=24, pady=20)
+                         font=(FONT, 18, "bold"), text_color=WARNING_COLOR).pack(padx=24, pady=20)
             ctk.CTkButton(dialog, text="Đóng", command=self._close_snapshot).pack(pady=(0, 16))
             return
 
         dialog = self._snapshot_dialog()
-        ctk.CTkLabel(dialog, text="Ảnh bằng chứng camera", text_color=PRIMARY_COLOR,
-                     font=("Helvetica", 22, "bold")).pack(padx=24, pady=(18, 6))
-        ctk.CTkLabel(dialog, text=self._event_label(data), font=("Helvetica", 17, "bold"),
+        ctk.CTkLabel(dialog, text="Ảnh bằng chứng camera", text_color=ACCENT_TEXT,
+                     font=(FONT, 22, "bold")).pack(padx=24, pady=(18, 6))
+        ctk.CTkLabel(dialog, text=self._event_label(data), font=(FONT, 17, "bold"),
                      wraplength=580).pack(padx=24)
         text = (f"Sinh viên: {data['username']} · Đề thi: {data['title']}\n"
                 f"Thời điểm: {self._time(data['captured_at'])}")
-        ctk.CTkLabel(dialog, text=text, font=("Helvetica", 14), wraplength=580).pack(padx=24, pady=8)
+        ctk.CTkLabel(dialog, text=text, font=(FONT, 14), wraplength=580).pack(padx=24, pady=8)
         ctk.CTkLabel(dialog, text="", image=ctk.CTkImage(image, size=image.size)).pack(padx=24, pady=6)
         ctk.CTkButton(dialog, text="Đóng", command=self._close_snapshot).pack(pady=(8, 18))
 

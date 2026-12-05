@@ -3,12 +3,17 @@ import customtkinter as ctk
 from PIL import Image
 
 from client.anti_cheat.camera_monitor import CameraMonitor, DISCONNECTED
+from client.ui.utils import (
+    FONT, PRIMARY_COLOR, PRIMARY_HOVER, WARNING_COLOR,
+    BG_DARKEST, BG_DARK, BG_ELEVATED, BG_BORDER, BG_HOVER,
+    TEXT_PRIMARY, TEXT_MUTED, TEXT_SUBTLE, CARD_LIGHT
+)
 
 
 class CameraCheckDialog(ctk.CTkToplevel):
     def __init__(self, master, on_ready, retention_days=None):
         super().__init__(master)
-        self.title("Kiểm tra camera trước khi thi")
+        self.title("Kiểm tra Camera trước khi thi")
         self.transient(master.winfo_toplevel())
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self.on_ready = on_ready
@@ -17,42 +22,160 @@ class CameraCheckDialog(ctk.CTkToplevel):
         self.last_preview = None
         self.evidence_required = bool(retention_days)
 
-        ctk.CTkLabel(self, text="Kiểm tra camera trước khi thi",
-                     font=("Helvetica", 22, "bold")).pack(padx=20, pady=(16, 0))
-        ctk.CTkLabel(
-            self, text="Đề thi yêu cầu camera để kiểm tra sự hiện diện, số người và điện thoại trong khung hình. "
-                       "Video được phân tích trên máy. "
-                       "Nếu không đồng ý hoặc không có camera, hãy liên hệ giáo viên.",
-            font=("Helvetica", 15), wraplength=460, justify="left",
-        ).pack(padx=20, pady=12)
-        if self.evidence_required:
-            ctk.CTkLabel(
-                self, text=f"Lưu ảnh bằng chứng là điều kiện của đề thi. Khi có cảnh báo vắng mặt, nhiều người, "
-                           f"điện thoại hoặc ảnh khó quan sát, hệ thống lưu một ảnh webcam nếu có khung hình hợp lệ. "
-                           f"Giáo viên phụ trách có thể xem ảnh trong {retention_days} ngày. "
-                           "Nếu không chấp nhận điều kiện này, hãy chọn Quay lại và liên hệ giáo viên.",
-                font=("Helvetica", 15), wraplength=460, justify="left",
-            ).pack(padx=20, pady=(0, 8))
-        else:
-            ctk.CTkLabel(self, text="Lượt thi này không lưu ảnh webcam.").pack(padx=20)
-        device = ctk.CTkFrame(self, fg_color="transparent")
-        device.pack(padx=20)
-        ctk.CTkLabel(device, text="Thiết bị camera (0 là mặc định)").pack(side="left")
-        self.index = ctk.CTkEntry(device, width=48)
-        self.index.insert(0, "0")
-        self.index.pack(side="left", padx=8)
-        self.preview = ctk.CTkLabel(self, width=300, height=180, text="Camera chưa bật")
-        self.preview.pack(padx=20, pady=8)
-        self.status = ctk.CTkLabel(self, text="Chờ bạn đồng ý", font=("Helvetica", 15, "bold"), wraplength=460)
-        self.status.pack(padx=20)
-        actions = ctk.CTkFrame(self, fg_color="transparent")
-        actions.pack(padx=12, pady=14)
-        self.enable = ctk.CTkButton(actions, text="Đồng ý và bật camera", command=self._enable)
-        self.enable.pack(side="left", padx=4)
-        self.start = ctk.CTkButton(actions, text="Bắt đầu thi", state="disabled", command=self._start)
-        self.start.pack(side="left", padx=4)
-        ctk.CTkButton(actions, text="Quay lại", command=self.destroy).pack(side="left", padx=4)
+        self.resizable(False, False)
+        self._build_ui(retention_days)
         self.grab_set()
+
+    def _build_ui(self, retention_days):
+        # Outer modern container
+        outer = ctk.CTkFrame(
+            self,
+            corner_radius=16,
+            fg_color=(CARD_LIGHT, BG_DARK),
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER)
+        )
+        outer.pack(fill="both", expand=True, padx=2, pady=2)
+
+        # Accent top bar
+        ctk.CTkFrame(outer, height=4, corner_radius=0, fg_color=PRIMARY_COLOR).pack(fill="x")
+
+        content = ctk.CTkFrame(outer, fg_color="transparent")
+        content.pack(padx=28, pady=20, fill="both", expand=True)
+
+        ctk.CTkLabel(
+            content,
+            text="📹  Kiểm Tra Camera Trước Khi Thi",
+            font=(FONT, 18, "bold"),
+            text_color=(TEXT_PRIMARY, TEXT_PRIMARY)
+        ).pack(anchor="w", pady=(0, 8))
+
+        ctk.CTkLabel(
+            content,
+            text="Đề thi này yêu cầu bật camera để kiểm tra sự hiện diện trong lúc làm bài.",
+            font=(FONT, 12),
+            wraplength=480,
+            justify="left",
+            text_color=("gray40", TEXT_MUTED)
+        ).pack(anchor="w", pady=(0, 10))
+
+        if self.evidence_required:
+            notice_card = ctk.CTkFrame(
+                content,
+                corner_radius=8,
+                fg_color=(CARD_LIGHT, BG_ELEVATED),
+                border_width=1,
+                border_color=(BG_BORDER, BG_BORDER)
+            )
+            notice_card.pack(fill="x", pady=(0, 12))
+            ctk.CTkLabel(
+                notice_card,
+                text=f"ℹ️  Hệ thống sẽ lưu ảnh webcam khi có cảnh báo (vắng mặt, nhiều người, điện thoại). "
+                     f"Ảnh được lưu trữ an toàn trong {retention_days} ngày để giáo viên đối soát.",
+                font=(FONT, 11),
+                wraplength=450,
+                justify="left",
+                text_color=WARNING_COLOR
+            ).pack(padx=12, pady=10)
+
+        # Device selector
+        device = ctk.CTkFrame(content, fg_color="transparent")
+        device.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(
+            device,
+            text="Cổng camera (0 là mặc định):",
+            font=(FONT, 12),
+            text_color=("gray30", TEXT_SUBTLE)
+        ).pack(side="left")
+
+        self.index = ctk.CTkEntry(
+            device,
+            width=54,
+            height=32,
+            corner_radius=6,
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER)
+        )
+        self.index.insert(0, "0")
+        self.index.pack(side="left", padx=10)
+
+        self.enable = ctk.CTkButton(
+            device,
+            text="Bật camera",
+            height=32,
+            corner_radius=8,
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
+            font=(FONT, 12, "bold"),
+            command=self._enable
+        )
+        self.enable.pack(side="left")
+
+        # Camera preview frame
+        preview_container = ctk.CTkFrame(
+            content,
+            width=320,
+            height=190,
+            corner_radius=10,
+            fg_color=(CARD_LIGHT, BG_DARKEST),
+            border_width=1,
+            border_color=(BG_BORDER, BG_BORDER)
+        )
+        preview_container.pack(pady=(0, 10))
+        preview_container.pack_propagate(False)
+
+        self.preview = ctk.CTkLabel(
+            preview_container,
+            text="Chưa bật camera\nNhấn 'Bật camera' để kiểm tra hình ảnh",
+            font=(FONT, 12),
+            text_color=("gray50", TEXT_MUTED)
+        )
+        self.preview.place(relx=0.5, rely=0.5, anchor="center")
+
+        # Status text
+        self.status = ctk.CTkLabel(
+            content,
+            text="Sẵn sàng kiểm tra thiết bị",
+            font=(FONT, 12, "bold"),
+            text_color=TEXT_SUBTLE,
+            wraplength=480,
+            justify="center"
+        )
+        self.status.pack(pady=(0, 14))
+
+        # Divider
+        ctk.CTkFrame(content, height=1, fg_color=(BG_BORDER, BG_BORDER)).pack(fill="x", pady=(0, 14))
+
+        # Bottom action buttons
+        actions = ctk.CTkFrame(content, fg_color="transparent")
+        actions.pack(fill="x")
+
+        ctk.CTkButton(
+            actions,
+            text="Quay lại",
+            height=38,
+            width=110,
+            corner_radius=8,
+            fg_color=(CARD_LIGHT, BG_ELEVATED),
+            hover_color=("gray75", BG_HOVER),
+            text_color=("gray10", TEXT_PRIMARY),
+            font=(FONT, 12),
+            command=self.destroy
+        ).pack(side="left")
+
+        self.start = ctk.CTkButton(
+            actions,
+            text="Bắt đầu thi 🚀",
+            height=38,
+            width=140,
+            corner_radius=8,
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
+            font=(FONT, 13, "bold"),
+            state="disabled",
+            command=self._start
+        )
+        self.start.pack(side="right")
 
     def _enable(self):
         try:

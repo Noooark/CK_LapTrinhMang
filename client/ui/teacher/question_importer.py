@@ -12,8 +12,8 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.utils import (
-    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR, WARNING_COLOR,
-    style_treeview, show_error, show_info, show_warning
+    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR,
+    FONT, style_treeview, show_error, show_info, show_warning
 )
 from common.parser import QuestionParser
 
@@ -73,13 +73,13 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             header_frame,
             text="📥 Nhập Câu Hỏi Hàng Loạt từ File",
-            font=("Helvetica", 18, "bold")
+            font=(FONT, 18, "bold")
         ).grid(row=0, column=0, sticky="w")
 
         ctk.CTkLabel(
             header_frame,
             text="Hỗ trợ file Microsoft Word (.docx) và tệp văn bản (.txt) định dạng chuẩn trắc nghiệm",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
@@ -89,7 +89,7 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         ctrl_frame.grid_columnconfigure(1, weight=1)
 
         # Row 0: Subject Selection
-        ctk.CTkLabel(ctrl_frame, text="Môn học đích:", font=("Helvetica", 12, "bold")).grid(
+        ctk.CTkLabel(ctrl_frame, text="Môn học đích:", font=(FONT, 12, "bold")).grid(
             row=0, column=0, padx=(15, 10), pady=(12, 6), sticky="w"
         )
         self.subject_map = {}
@@ -119,7 +119,7 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         self.subj_menu.grid(row=0, column=1, padx=(0, 10), pady=(12, 6), sticky="w")
 
         # Row 1: File selection
-        ctk.CTkLabel(ctrl_frame, text="Tệp tin nguồn:", font=("Helvetica", 12, "bold")).grid(
+        ctk.CTkLabel(ctrl_frame, text="Tệp tin nguồn:", font=(FONT, 12, "bold")).grid(
             row=1, column=0, padx=(15, 10), pady=(0, 12), sticky="w"
         )
 
@@ -167,7 +167,7 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         self.status_label = ctk.CTkLabel(
             status_bar,
             text="Chưa chọn tệp tin. Vui lòng bấm 'Chọn file...' để nạp câu hỏi.",
-            font=("Helvetica", 12, "bold"),
+            font=(FONT, 12, "bold"),
             text_color="gray60"
         )
         self.status_label.grid(row=0, column=0, sticky="w")
@@ -210,7 +210,7 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         h_scroll.grid(row=1, column=0, sticky="ew")
 
         # Error notification frame (if any questions have syntax errors)
-        self.err_box = ctk.CTkTextbox(preview_frame, height=70, font=("Helvetica", 11), text_color="#dc3545")
+        self.err_box = ctk.CTkTextbox(preview_frame, height=70, font=(FONT, 11), text_color="#dc3545")
         # Hidden by default
 
         # 4. Action Buttons
@@ -230,8 +230,8 @@ class ImportQuestionsDialog(ctk.CTkToplevel):
         self.import_btn = ctk.CTkButton(
             btn_frame,
             text="🚀 Nạp vào Ngân Hàng Câu Hỏi",
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             height=38,
             state="disabled",
             command=self._do_import

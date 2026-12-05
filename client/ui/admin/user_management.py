@@ -5,9 +5,10 @@ from typing import Dict, Any, Optional, List
 import customtkinter as ctk
 
 from client.network import ServerConnection
+from client.request_worker import RequestWorker
 from client.ui.utils import (
-    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR, WARNING_COLOR,
-    style_treeview, show_error, show_info, show_warning, ask_yes_no
+    PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, WARNING_COLOR,
+    BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
 
 
@@ -57,7 +58,7 @@ class UserDialog(ctk.CTkToplevel):
         header = ctk.CTkLabel(
             self,
             text=title_text,
-            font=("Helvetica", 18, "bold")
+            font=(FONT, 18, "bold")
         )
         header.grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
@@ -67,28 +68,28 @@ class UserDialog(ctk.CTkToplevel):
         form_frame.grid_columnconfigure(0, weight=1)
 
         # Username
-        ctk.CTkLabel(form_frame, text="Tên đăng nhập:", font=("Helvetica", 12, "bold")).grid(row=0, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text="Tên đăng nhập:", font=(FONT, 12, "bold")).grid(row=0, column=0, sticky="w", pady=(5, 2))
         self.username_entry = ctk.CTkEntry(form_frame, height=36)
         self.username_entry.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
         # Password
         pwd_label_text = "Mật khẩu (để trống nếu không đổi):" if self.is_edit else "Mật khẩu:"
-        ctk.CTkLabel(form_frame, text=pwd_label_text, font=("Helvetica", 12, "bold")).grid(row=2, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text=pwd_label_text, font=(FONT, 12, "bold")).grid(row=2, column=0, sticky="w", pady=(5, 2))
         self.password_entry = ctk.CTkEntry(form_frame, height=36, show="*")
         self.password_entry.grid(row=3, column=0, sticky="ew", pady=(0, 10))
 
         # Full Name
-        ctk.CTkLabel(form_frame, text="Họ và tên:", font=("Helvetica", 12, "bold")).grid(row=4, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text="Họ và tên:", font=(FONT, 12, "bold")).grid(row=4, column=0, sticky="w", pady=(5, 2))
         self.fullname_entry = ctk.CTkEntry(form_frame, height=36)
         self.fullname_entry.grid(row=5, column=0, sticky="ew", pady=(0, 10))
 
         # Email
-        ctk.CTkLabel(form_frame, text="Email:", font=("Helvetica", 12, "bold")).grid(row=6, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text="Email:", font=(FONT, 12, "bold")).grid(row=6, column=0, sticky="w", pady=(5, 2))
         self.email_entry = ctk.CTkEntry(form_frame, height=36)
         self.email_entry.grid(row=7, column=0, sticky="ew", pady=(0, 10))
 
         # Role
-        ctk.CTkLabel(form_frame, text="Vai trò (Role):", font=("Helvetica", 12, "bold")).grid(row=8, column=0, sticky="w", pady=(5, 2))
+        ctk.CTkLabel(form_frame, text="Vai trò (Role):", font=(FONT, 12, "bold")).grid(row=8, column=0, sticky="w", pady=(5, 2))
         self.role_var = ctk.StringVar(value="STUDENT")
         self.role_menu = ctk.CTkOptionMenu(
             form_frame,
@@ -104,7 +105,7 @@ class UserDialog(ctk.CTkToplevel):
             form_frame,
             text="Tài khoản kích hoạt",
             variable=self.active_var,
-            font=("Helvetica", 12)
+            font=(FONT, 12)
         )
         self.active_check.grid(row=10, column=0, sticky="w", pady=(5, 10))
 
@@ -243,13 +244,13 @@ class ResetPasswordDialog(ctk.CTkToplevel):
         ctk.CTkLabel(
             self,
             text=f"Reset mật khẩu cho: {self.user_data.get('username')}",
-            font=("Helvetica", 14, "bold")
+            font=(FONT, 14, "bold")
         ).grid(row=0, column=0, padx=20, pady=(20, 10), sticky="w")
 
         ctk.CTkLabel(
             self,
             text="Nhập mật khẩu mới:",
-            font=("Helvetica", 12)
+            font=(FONT, 12)
         ).grid(row=1, column=0, padx=20, pady=(5, 2), sticky="w")
 
         self.password_entry = ctk.CTkEntry(self, height=36, show="*", placeholder_text="Mật khẩu mới (vd: 123456)")
@@ -272,8 +273,9 @@ class ResetPasswordDialog(ctk.CTkToplevel):
         self.submit_btn = ctk.CTkButton(
             btn_frame,
             text="Xác nhận",
-            fg_color=WARNING_COLOR,
-            hover_color="#d3680e",
+            fg_color="#493724",
+            hover_color="#5B452C",
+            text_color=WARNING_COLOR,
             command=self._do_reset,
             height=36
         )
@@ -321,9 +323,11 @@ class UserManagementPanel(ctk.CTkFrame):
         self.connection = connection
         self.token = token
         self.users_cache: List[Dict[str, Any]] = []
+        self.worker = RequestWorker(connection, token)
 
         self._build_ui()
         self.refresh_users()
+        self.poll_job = self.after(75, self._poll)
 
     def _build_ui(self):
         self.grid_rowconfigure(2, weight=1)
@@ -336,8 +340,8 @@ class UserManagementPanel(ctk.CTkFrame):
 
         title = ctk.CTkLabel(
             header_frame,
-            text="👥 Quản lý Người dùng",
-            font=("Helvetica", 20, "bold")
+            text="Quản lý người dùng",
+            font=(FONT, 28, "bold")
         )
         title.grid(row=0, column=0, sticky="w")
 
@@ -361,7 +365,7 @@ class UserManagementPanel(ctk.CTkFrame):
         self.search_entry.bind("<KeyRelease>", lambda e: self._apply_filter())
 
         # Role filter
-        ctk.CTkLabel(filter_box, text="Vai trò:", font=("Helvetica", 12)).grid(row=0, column=1, padx=(0, 5))
+        ctk.CTkLabel(filter_box, text="Vai trò:", font=(FONT, 12)).grid(row=0, column=1, padx=(0, 5))
         self.role_filter_var = ctk.StringVar(value="Tất cả")
         self.role_filter_menu = ctk.CTkOptionMenu(
             filter_box,
@@ -379,23 +383,23 @@ class UserManagementPanel(ctk.CTkFrame):
             text="🔄 Làm mới",
             width=90,
             height=34,
-            fg_color="gray40",
-            hover_color="gray30",
+            fg_color=BG_ELEVATED,
+            hover_color=BG_HOVER,
             command=self.refresh_users
         )
         self.refresh_btn.grid(row=0, column=3, padx=(0, 10))
 
         # Right buttons section
-        btn_box = ctk.CTkFrame(toolbar, fg_color="transparent")
-        btn_box.grid(row=0, column=1, sticky="e")
+        btn_box = ctk.CTkFrame(header_frame, fg_color="transparent")
+        btn_box.grid(row=0, column=1, sticky="e", padx=(12, 0))
 
         self.add_btn = ctk.CTkButton(
             btn_box,
             text="➕ Thêm",
             width=85,
             height=34,
-            fg_color=SUCCESS_COLOR,
-            hover_color="#218838",
+            fg_color=PRIMARY_COLOR,
+            hover_color=PRIMARY_HOVER,
             command=self._open_add_dialog
         )
         self.add_btn.grid(row=0, column=0, padx=(0, 6))
@@ -413,11 +417,12 @@ class UserManagementPanel(ctk.CTkFrame):
 
         self.reset_pwd_btn = ctk.CTkButton(
             btn_box,
-            text="🔑 Reset MK",
-            width=95,
+            text="Đặt lại mật khẩu",
+            width=125,
             height=34,
-            fg_color=WARNING_COLOR,
-            hover_color="#d3680e",
+            fg_color="#493724",
+            hover_color="#5B452C",
+            text_color=WARNING_COLOR,
             command=self._open_reset_pwd_dialog
         )
         self.reset_pwd_btn.grid(row=0, column=2, padx=(0, 6))
@@ -427,8 +432,9 @@ class UserManagementPanel(ctk.CTkFrame):
             text="🗑️ Xóa",
             width=80,
             height=34,
-            fg_color=DANGER_COLOR,
-            hover_color="#bd2130",
+            fg_color="#472A39",
+            hover_color="#5B3245",
+            text_color=DANGER_COLOR,
             command=self._delete_selected_user
         )
         self.delete_btn.grid(row=0, column=3)
@@ -467,10 +473,12 @@ class UserManagementPanel(ctk.CTkFrame):
         self.tree.column("created_at", width=140, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
+        horizontal = ttk.Scrollbar(table_frame, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scrollbar.set, xscrollcommand=horizontal.set)
 
         self.tree.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
 
         self.tree.bind("<Double-1>", lambda event: self._open_edit_dialog())
 
@@ -478,22 +486,18 @@ class UserManagementPanel(ctk.CTkFrame):
         self.status_label = ctk.CTkLabel(
             self,
             text="Đang tải dữ liệu...",
-            font=("Helvetica", 11),
+            font=(FONT, 11),
             text_color="gray60"
         )
         self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")
 
+    def _poll(self):
+        self.poll_job = self.after(75, self._poll)
+        self.worker.dispatch()
+
     def refresh_users(self):
         self.status_label.configure(text="Đang làm mới danh sách người dùng...")
-
-        def worker():
-            try:
-                resp = self.connection.send_request("GET_USERS", token=self.token)
-                self.after(0, lambda: self._on_users_loaded(resp))
-            except Exception as e:
-                self.after(0, lambda: self._on_load_error(str(e)))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("GET_USERS", {}, self._on_users_loaded)
 
     def _on_users_loaded(self, resp):
         if resp and resp.get("status") == "SUCCESS":
@@ -504,10 +508,6 @@ class UserManagementPanel(ctk.CTkFrame):
             msg = resp.get("message", "Lỗi tải người dùng") if resp else "Không có phản hồi từ máy chủ"
             self.status_label.configure(text=f"Lỗi: {msg}")
             show_error("Lỗi", msg, parent=self)
-
-    def _on_load_error(self, err_msg):
-        self.status_label.configure(text=f"Lỗi kết nối: {err_msg}")
-        show_error("Lỗi kết nối", err_msg, parent=self)
 
     def _apply_filter(self):
         query = self.search_entry.get().strip().lower()
@@ -591,14 +591,7 @@ class UserManagementPanel(ctk.CTkFrame):
         if not confirm:
             return
 
-        def worker():
-            try:
-                resp = self.connection.send_request("DELETE_USER", data={"user_id": user["id"]}, token=self.token)
-                self.after(0, lambda: self._on_delete_result(resp))
-            except Exception as e:
-                self.after(0, lambda: show_error("Lỗi", str(e), parent=self))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("DELETE_USER", {"user_id": user["id"]}, self._on_delete_result)
 
     def _on_delete_result(self, resp):
         if resp and resp.get("status") == "SUCCESS":
@@ -606,3 +599,8 @@ class UserManagementPanel(ctk.CTkFrame):
             self.refresh_users()
         else:
             show_error("Thất bại", resp.get("message", "Không thể xóa người dùng!"), parent=self)
+
+    def destroy(self):
+        self.after_cancel(self.poll_job)
+        self.worker.stop()
+        super().destroy()
