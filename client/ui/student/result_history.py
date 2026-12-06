@@ -1,10 +1,9 @@
-import threading
-import tkinter as tk
 from tkinter import ttk
 from typing import Dict, Any, Optional, List
 import customtkinter as ctk
 
 from client.network import ServerConnection
+from client.request_worker import RequestWorker
 from client.ui.utils import (
     FONT, PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
     BG_DARKEST, BG_DARK, BG_ELEVATED, BG_BORDER, BG_HOVER,
@@ -21,12 +20,12 @@ class ResultHistoryPanel(ctk.CTkFrame):
 
     def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
-        self.connection = connection
-        self.token = token
+        self.worker = RequestWorker(connection, token)
         self.results_cache: List[Dict[str, Any]] = []
 
         self._build_ui()
         self.refresh_data()
+        self.poll_job = self.after(75, self._poll)
 
     def _build_ui(self):
         self.grid_rowconfigure(2, weight=1)
@@ -175,38 +174,38 @@ class ResultHistoryPanel(ctk.CTkFrame):
         )
         self.status_label.grid(row=3, column=0, padx=26, pady=(0, 14), sticky="w")
 
+    def _poll(self):
+        self.poll_job = self.after(75, self._poll)
+        self.worker.dispatch()
+
     def refresh_data(self):
+        self.refresh_btn.configure(state="disabled")
         self.status_label.configure(text="Đang tải lịch sử thi...")
-
-        def worker():
-            try:
-                resp = self.connection.send_request("GET_MY_RESULTS", token=self.token)
-                self.after(0, lambda: self._on_data_loaded(resp))
-            except Exception as e:
-                self.after(0, self._on_error, str(e))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("GET_MY_RESULTS", {}, self._on_data_loaded)
 
     def _on_data_loaded(self, resp):
+        self.refresh_btn.configure(state="normal")
+        if resp.get("status") != "SUCCESS":
+            self.status_label.configure(text=resp.get("message") or "Không tải được lịch sử thi.")
+            return
         for item in self.tree.get_children():
             self.tree.delete(item)
 
-        if resp and resp.get("status") == "SUCCESS":
-            self.results_cache = resp.get("data") or []
-        else:
-            self.results_cache = []
+        self.results_cache = resp.get("data") or []
 
         scores = []
         pass_count = 0
 
         for r in self.results_cache:
-            score = float(r.get("score", 0.0))
-            scores.append(score)
-            is_pass = (score >= 5.0)
-            if is_pass:
-                pass_count += 1
-
-            status_str = "Đạt ✓" if is_pass else "Chưa đạt ✕"
+            score = r.get("score")
+            if score is None:
+                status_str, tag = "Chờ công bố", "pending"
+            else:
+                score = float(score)
+                scores.append(score)
+                passed = score >= 5.0
+                pass_count += passed
+                status_str, tag = ("Đạt ✓", "pass") if passed else ("Chưa đạt ✕", "fail")
             title = r.get("exam_title") or f"Bài thi #{r.get('exam_id')}"
             submitted_at = str(r.get("submitted_at", "") or "")[:19]
 
@@ -217,17 +216,17 @@ class ResultHistoryPanel(ctk.CTkFrame):
                 values=(
                     r.get("id"),
                     title,
-                    f"{score:.1f}",
-                    r.get("correct_count", 0),
+                    f"{score:.1f}" if score is not None else "—",
+                    r.get("correct_count") if score is not None else "—",
                     r.get("total_questions", 0),
                     submitted_at or "-",
                     status_str
                 ),
-                tags=("pass" if is_pass else "fail",)
+                tags=(tag,)
             )
 
         total = len(scores)
-        self.lbl_total.configure(text=f"{total} bài")
+        self.lbl_total.configure(text=f"{len(self.results_cache)} bài")
 
         if total > 0:
             avg_score = sum(scores) / total
@@ -238,7 +237,7 @@ class ResultHistoryPanel(ctk.CTkFrame):
             self.lbl_avg.configure(text="—")
             self.lbl_pass.configure(text="—")
 
-        self.status_label.configure(text=f"Hiển thị {total} bài thi đã làm")
+        self.status_label.configure(text=f"{len(self.results_cache)} bài đã nộp · {total} bài có điểm")
 
     def _view_details(self):
         selected = self.tree.selection()
@@ -250,20 +249,51 @@ class ResultHistoryPanel(ctk.CTkFrame):
             return
 
         title = res.get("exam_title") or f"Bài thi #{res.get('exam_id')}"
-        score = float(res.get("score", 0.0))
-        correct = res.get("correct_count", 0)
-        total = res.get("total_questions", 0)
-        date = str(res.get("submitted_at", "") or "")[:19]
+        if res.get("answers_published"):
+            self.worker.request("GET_MY_EXAM_REVIEW", {"result_id": rid},
+                                lambda response: self._show_review(res, response))
+            return
+        show_info("Chi tiết kết quả thi", self._summary(res, title), parent=self)
 
-        msg = (
-            f"Tên bài thi: {title}\n"
-            f"Điểm số: {score:.1f} / 10\n"
-            f"Số câu đúng: {correct} / {total}\n"
-            f"Đánh giá: {'ĐẠT ✅' if score >= 5.0 else 'CHƯA ĐẠT ❌'}\n"
-            f"Thời gian nộp: {date}"
-        )
-        show_info("Chi tiết kết quả thi", msg, parent=self)
+    @staticmethod
+    def _summary(result, title):
+        date = result.get("submitted_at") or "—"
+        score = result.get("score")
+        if score is None:
+            detail = "Điểm đang chờ giáo viên công bố."
+        else:
+            detail = (f"Điểm số: {float(score):.1f} / 10\n"
+                      f"Số câu đúng: {result['correct_count']} / {result['total_questions']}")
+        return f"{title}\n{detail}\nThời gian nộp: {date}"
 
-    def _on_error(self, err):
-        self.status_label.configure(text=f"Lỗi: {err}")
-        show_error("Lỗi kết nối", err, parent=self)
+    def _show_review(self, result, response):
+        if response["status"] != "SUCCESS":
+            show_error("Xem đáp án", response["message"], parent=self)
+            return
+        data = response["data"]
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Đáp án và lời giải")
+        dialog.geometry("675x570")
+        dialog.transient(self.winfo_toplevel())
+        ctk.CTkLabel(
+            dialog, text=self._summary(result, data["title"]), font=(FONT, 14),
+            justify="left", wraplength=620,
+        ).pack(anchor="w", padx=18, pady=12)
+        text = ctk.CTkTextbox(dialog, wrap="word", font=(FONT, 13))
+        text.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        for index, question in enumerate(data["questions"], 1):
+            fields = [f"Câu {index}. {question['content']}"]
+            for letter in "ABCD":
+                fields.append(f"{letter}. {question['option_' + letter.lower()]}")
+            fields.extend((f"Đã chọn: {question['selected_answer'] or 'Bỏ trống'}",
+                           f"Đáp án đúng: {question['correct_answer']}"))
+            if question["explanation"]:
+                fields.append(f"Lời giải: {question['explanation']}")
+            text.insert("end", "\n".join(fields) + "\n\n")
+        text.configure(state="disabled")
+        ctk.CTkButton(dialog, text="Đóng", command=dialog.destroy).pack(anchor="e", padx=18, pady=(0, 12))
+
+    def destroy(self):
+        self.after_cancel(self.poll_job)
+        self.worker.stop()
+        super().destroy()

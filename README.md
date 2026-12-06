@@ -86,6 +86,40 @@ Với XAMPP, chọn cơ sở dữ liệu `quiz_app` trong phpMyAdmin rồi nhậ
 - **Admin → Lớp học** tra cứu lớp theo tên hoặc giáo viên. Với lớp cũ chưa có người phụ trách,
   chọn lớp và bấm **Phân công giáo viên**. Danh sách học sinh hiện có được giữ lại.
 
+### Giao đề theo lớp
+
+Sau các migration lớp học ở trên, áp dụng migration sau trên máy chủ MySQL rồi khởi động
+lại server và client với mã mới.
+
+```powershell
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_classroom_exams.sql"
+```
+
+- **Giáo viên → Giao đề và tiến độ** chọn đề nháp, một hoặc nhiều lớp phụ trách, giờ mở và hạn nộp
+  theo giờ Việt Nam (UTC+7). Sau khi giao, đề tự mở theo lịch.
+- Chọn một dòng đề và lớp để xem trạng thái từng sinh viên. Dùng **Làm mới** để tải tiến độ mới nhất.
+- **Sinh viên → Lớp của tôi** chọn lớp và đề được giao. Đồng hồ làm bài dừng ở hạn nộp hoặc khi hết
+  thời lượng của đề, tùy thời điểm nào đến trước. Server vẫn dùng khoảng gia hạn gửi bài hiện có để xử lý
+  chậm trễ mạng sau khi màn hình đã khóa đáp án.
+- Nếu một sinh viên thuộc hai lớp cùng được giao một đề, lượt thi và kết quả được dùng chung cho đề đó.
+
+### Bảng điểm và công bố kết quả
+
+Áp dụng migration công bố sau migration giao đề trên máy chủ MySQL.
+
+```powershell
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_exam_publications.sql"
+```
+
+Trong **Giáo viên → Giao đề và tiến độ**, chọn một dòng lớp để xem bảng điểm và xuất toàn bộ
+bảng điểm của lớp đó sang CSV. Mục **Công bố kết quả** áp dụng cho mọi lớp được giao cùng một
+đề. Giáo viên chọn thời điểm mở điểm và thời điểm mở đáp án, lời giải theo giờ Việt Nam (UTC+7).
+Khi bỏ trống thời điểm, điểm mở ngay, còn đáp án và lời giải mở khi hết hạn thi và khoảng gửi bài.
+Giáo viên có thể lưu lời giải cho từng câu trước khi công bố.
+
+Sinh viên xem các phần đã công bố tại **Lịch sử bài thi** và bấm đúp vào bài đã nộp để xem chi tiết.
+Đề công khai tiếp tục trả điểm ngay sau khi nộp.
+
 ## Môn học và giám sát
 
 - Ba môn ban đầu là dữ liệu mẫu. **Giáo viên → Quản lý đề thi → Thêm môn học** tạo môn do giáo viên đang đăng nhập phụ trách. Môn mới xuất hiện trong danh sách chọn khi tạo đề. Môn học tiếp tục dùng cho ngân hàng câu hỏi và đề thi.

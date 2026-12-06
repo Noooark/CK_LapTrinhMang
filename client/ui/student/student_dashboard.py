@@ -64,7 +64,9 @@ class StudentDashboard(ctk.CTkFrame):
             self.current_panel = None
 
         if panel_name == "classes":
-            self.current_panel = MyClassroomsPanel(self.content_container, self.connection, self.token)
+            self.current_panel = MyClassroomsPanel(
+                self.content_container, self.connection, self.token, on_start_exam=self._start_exam_taking,
+            )
         elif panel_name == "exams":
             self.current_panel = ExamListPanel(
                 self.content_container,
@@ -113,6 +115,7 @@ class StudentDashboard(ctk.CTkFrame):
 
     def _open_exam(self, exam_data: Dict[str, Any], camera=None):
         """Switches content area to the interactive ExamTakingPanel."""
+        self.exam_source_panel = "classes" if isinstance(self.current_panel, MyClassroomsPanel) else "exams"
         self.in_exam_mode = True
         self.sidebar.grid_remove()
 
@@ -137,7 +140,10 @@ class StudentDashboard(ctk.CTkFrame):
             self.winfo_toplevel().on_closing()
             return
         self.sidebar.grid()
-        self._show_panel("exams" if result_data.get("status") == "ABORTED" else "history")
+        if result_data.get("status") == "ABORTED":
+            self._show_panel(self.exam_source_panel)
+        else:
+            self._show_panel("history")
 
     # ──────────────────────────────────────────────────────────────────────
     # Window / Session Management

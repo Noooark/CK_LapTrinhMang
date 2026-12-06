@@ -87,7 +87,8 @@ class ExamDAO:
                         "FROM exams e "
                         "JOIN subjects s ON e.subject_id = s.id "
                         "JOIN users u ON e.teacher_id = u.id "
-                        "WHERE e.status = 'ACTIVE' "
+                        "WHERE e.status = 'ACTIVE' AND NOT EXISTS "
+                        "(SELECT 1 FROM classroom_exam_schedules sc WHERE sc.exam_id = e.id) "
                         "ORDER BY e.start_time DESC"
                     )
                     rows = cur.fetchall()

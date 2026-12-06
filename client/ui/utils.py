@@ -41,6 +41,12 @@ FONT = (
 )
 
 
+class ScrollableFrame(ctk.CTkScrollableFrame):
+    def _check_if_valid_scroll(self, widget):
+        # Tk uses a path string for widgets that have no Python wrapper.
+        return isinstance(widget, tk.Misc) and super()._check_if_valid_scroll(widget)
+
+
 def style_treeview(style: ttk.Style):
     """Apply the workspace palette to shared tables and scrollbars."""
     style.theme_use("clam")

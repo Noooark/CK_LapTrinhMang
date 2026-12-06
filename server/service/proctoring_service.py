@@ -4,6 +4,8 @@ from uuid import UUID
 
 from common.camera import CAMERA_EVENTS, CAMERA_PHONE_DETECTED, CAMERA_RECOVERED, CAMERA_THRESHOLDS, PHONE_THRESHOLD_SECONDS
 from server.dao.exam_dao import ExamDAO
+from server.dao.exam_publication_dao import ExamPublicationDAO
+from server.dao.classroom_exam_dao import ClassroomExamDAO
 from server.dao.proctoring_dao import HEARTBEAT_TIMEOUT, ProctoringDAO, SUBMIT_GRACE
 from server.dao.result_dao import ResultDAO
 from server.database import DatabaseConnection
@@ -45,6 +47,14 @@ class ProctoringService:
             exam = ProctoringDAO.exam(cur, exam_id)
             if not exam or exam['status'] != 'ACTIVE' or (exam['duration_minutes'] or 0) <= 0:
                 return error("Đề thi chưa mở hoặc đã kết thúc")
+            window = ClassroomExamDAO.student_window(cur, exam_id, user['id'])
+            if window and not window['is_member']:
+                return error("Đề thi chỉ dành cho sinh viên thuộc lớp được giao.")
+            if window and not window['is_open']:
+                return error("Chưa đến giờ mở đề thi.")
+            if window and not window['before_close']:
+                return error("Đã quá hạn nộp bài.")
+            class_deadline = window['local_deadline'] if window else None
             camera_required = bool(exam['camera_required'])
             if camera_required and data.get('camera_ready') is not True:
                 return error("Đề thi yêu cầu kiểm tra camera trước khi bắt đầu")
@@ -62,14 +72,17 @@ class ProctoringService:
                 return error("Đề thi chưa có câu hỏi")
             cur.execute(
                 "INSERT INTO exam_attempts (exam_id, student_id, started_at, deadline_at, "
-                "last_heartbeat, status, camera_status, snapshot_consent) VALUES (%s, %s, NOW(6), "
-                "TIMESTAMPADD(MINUTE, %s, NOW(6)), NOW(6), 'IN_PROGRESS', %s, %s) "
+                "last_heartbeat, status, camera_status, snapshot_consent) SELECT %s, %s, NOW(6), "
+                "LEAST(TIMESTAMPADD(MINUTE, %s, NOW(6)), COALESCE(%s, '9999-12-31 23:59:59')), "
+                "NOW(6), 'IN_PROGRESS', %s, %s WHERE NOW(6) < COALESCE(%s, '9999-12-31 23:59:59') "
                 "ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), "
                 "snapshot_consent = snapshot_consent AND VALUES(snapshot_consent)",
-                (exam_id, user['id'], exam['duration_minutes'], CAMERA_RECOVERED if camera_required else None,
-                 snapshot_consent)
+                (exam_id, user['id'], exam['duration_minutes'], class_deadline,
+                 CAMERA_RECOVERED if camera_required else None, snapshot_consent, class_deadline)
             )
             attempt_id = cur.lastrowid
+            if not attempt_id:
+                return error("Đã quá hạn nộp bài.")
             cur.execute("SELECT *, NOW(6) AS server_now FROM exam_attempts WHERE id = %s FOR UPDATE",
                         (attempt_id,))
             attempt = cur.fetchone()
@@ -193,7 +206,7 @@ class ProctoringService:
             if attempt['status'] == 'SUBMITTED':
                 result = ResultDAO.find_submission(cur, exam_id, user['id'], current=True)
                 if result:
-                    return True, "Bài thi đã được lưu", result
+                    return True, "Bài thi đã được lưu", ExamPublicationDAO.mask_submission(cur, exam_id, result)
                 return error("Không tìm thấy kết quả đã nộp")
             if not accepts_work(exam, attempt):
                 return error("Đã quá thời hạn nộp bài")
@@ -209,11 +222,11 @@ class ProctoringService:
             score = round(correct / total * 10, 2)
             ProctoringDAO.record_timeout(cur, attempt)
             result_id = ResultDAO.insert_submission(cur, exam_id, user['id'], correct, total, score, records)
+            ExamPublicationDAO.record_review(cur, exam_id, result_id, questions, answers)
             cur.execute("UPDATE exam_attempts SET status = 'SUBMITTED', submitted_at = NOW(6) "
                         "WHERE id = %s", (attempt_id,))
-            return True, "Nộp bài thành công", {
-                'result_id': result_id, 'correct_count': correct, 'total_questions': total, 'score': score,
-            }
+            result = {'result_id': result_id, 'correct_count': correct, 'total_questions': total, 'score': score}
+            return True, "Nộp bài thành công", ExamPublicationDAO.mask_submission(cur, exam_id, result)
 
     @staticmethod
     def sweep_timeouts():

@@ -13,6 +13,8 @@ from common.protocol import send_message, receive_message, CommandType
 from server.service.auth_service import AuthService
 from server.service.user_service import UserService
 from server.service.classroom_service import ClassroomService
+from server.service.classroom_exam_service import ClassroomExamService
+from server.service.exam_publication_service import ExamPublicationService
 from server.service.question_service import QuestionService
 from server.service.exam_service import ExamService
 from server.service.proctoring_service import ProctoringService
@@ -114,6 +116,21 @@ class ClientHandler(threading.Thread):
                 CommandType.JOIN_CLASSROOM: lambda: self._require_role(
                     user, ['STUDENT'], lambda: ClassroomService.join(data, user)),
 
+                CommandType.ASSIGN_CLASSROOM_EXAM: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomExamService.assign(data, user)),
+                CommandType.GET_TEACHER_EXAM_ASSIGNMENTS: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomExamService.teacher_list(user)),
+                CommandType.GET_CLASSROOM_EXAM_PROGRESS: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ClassroomExamService.progress(data, user)),
+                CommandType.GET_EXAM_PUBLICATION: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ExamPublicationService.settings(data, user)),
+                CommandType.SAVE_EXAM_PUBLICATION: lambda: self._require_role(
+                    user, ['TEACHER'], lambda: ExamPublicationService.save(data, user)),
+                CommandType.GET_MY_EXAM_REVIEW: lambda: self._require_role(
+                    user, ['STUDENT'], lambda: ExamPublicationService.student_review(data, user)),
+                CommandType.GET_STUDENT_CLASSROOM_EXAMS: lambda: self._require_role(
+                    user, ['STUDENT'], lambda: ClassroomExamService.student_list(data, user, self._snapshot_days())),
+
                 # Subject management (ADMIN only)
                 CommandType.GET_SUBJECTS: lambda: self._handle_get_subjects(user),
                 CommandType.CREATE_SUBJECT: lambda: self._require_role(
@@ -129,7 +146,8 @@ class ClientHandler(threading.Thread):
                 CommandType.DELETE_QUESTION: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: QuestionService.delete_question(data)),
 
                 # Exam management (TEACHER, ADMIN)
-                CommandType.GET_EXAMS: lambda: ExamService.get_exams(data, user),
+                CommandType.GET_EXAMS: lambda: self._require_role(
+                    user, ['ADMIN', 'TEACHER'], lambda: ExamService.get_exams(data, user)),
                 CommandType.CREATE_EXAM: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: ExamService.create_exam(data, user)),
                 CommandType.UPDATE_EXAM: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: ExamService.update_exam(data)),
                 CommandType.DELETE_EXAM: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: ExamService.delete_exam(data, user)),
@@ -158,9 +176,10 @@ class ClientHandler(threading.Thread):
                 CommandType.GET_EXAM_SNAPSHOT: lambda: self._snapshot_request(data, user, upload=False),
 
                 # Results
-                CommandType.GET_RESULTS: lambda: ExamService.get_results(data, user),
+                CommandType.GET_RESULTS: lambda: self._require_role(
+                    user, ['ADMIN', 'TEACHER'], lambda: ExamService.get_results(data, user)),
                 CommandType.GET_MY_RESULTS: lambda: ExamService.get_my_results(user),
-                CommandType.GET_EXAM_RESULTS: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: ExamService.get_exam_results(data)),
+                CommandType.GET_EXAM_RESULTS: lambda: self._require_role(user, ['ADMIN', 'TEACHER'], lambda: ExamService.get_exam_results(data, user)),
 
                 # Stats
                 CommandType.GET_STATS: lambda: ExamService.get_stats(),

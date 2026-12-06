@@ -4,9 +4,9 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.request_worker import RequestWorker
-from client.ui.student.exam_notice import exam_notice
+from client.ui.student.exam_notice import exam_start_notice
 from client.ui.utils import (
-    PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
+    SUCCESS_COLOR, WARNING_COLOR,
     ACCENT_GLOW, ACCENT_TEXT, BG_DARK, BG_ELEVATED, BG_BORDER, BG_HOVER, FONT,
     TEXT_PRIMARY, TEXT_MUTED, TEXT_SUBTLE, CARD_LIGHT,
     style_treeview, show_warning
@@ -295,23 +295,9 @@ class ExamListPanel(ctk.CTkFrame):
             show_warning("Chưa mở", f"Bài thi này hiện đang ở trạng thái {status}, chưa thể vào thi!", parent=self)
             return
 
-        dur = exam.get("duration_minutes", 30)
-        camera = "\nĐề thi này yêu cầu kiểm tra camera trước khi bắt đầu." if exam.get("camera_required") else ""
-        self.start_notice, card = exam_notice(
-            self, "Xác nhận vào thi",
-            f"{exam.get('title')}\nThời gian làm bài: {dur} phút.{camera}\n\n"
-            "Hệ thống ghi nhận việc rời cửa sổ, yêu cầu đóng cửa sổ và mất kết nối trong lúc thi. "
-            "Giáo viên phụ trách có thể xem các cảnh báo.",
-            PRIMARY_COLOR,
+        self.start_notice = exam_start_notice(
+            self, exam, lambda: self._confirm_start(exam), self._dismiss_start_notice,
         )
-        actions = ctk.CTkFrame(card, fg_color="transparent")
-        actions.pack(pady=(4, 20))
-        ctk.CTkButton(actions, text="Quay lại", fg_color=BG_ELEVATED, hover_color=BG_HOVER,
-                      text_color=TEXT_PRIMARY, corner_radius=8,
-                      command=self._dismiss_start_notice).pack(side="left", padx=6)
-        ctk.CTkButton(actions, text="Đồng ý vào thi", fg_color=PRIMARY_COLOR, hover_color=PRIMARY_HOVER,
-                      corner_radius=8,
-                      command=lambda: self._confirm_start(exam)).pack(side="left", padx=6)
 
     def _dismiss_start_notice(self):
         if self.start_notice:

@@ -4,6 +4,8 @@ Exam Service - Business logic for exam management and submission.
 
 from common.camera import CAMERA_THRESHOLDS
 from server.dao.exam_dao import ExamDAO
+from server.dao.classroom_exam_dao import ClassroomExamDAO
+from server.database import DatabaseConnection
 from server.dao.question_dao import QuestionDAO
 from server.dao.result_dao import ResultDAO
 from server.dao.subject_dao import SubjectDAO
@@ -155,9 +157,16 @@ class ExamService:
         if not exam_id:
             return False, "Thiếu ID đề thi", None
 
-        # Students don't see correct answers during exam
-        include_answer = user['role'] != 'STUDENT'
-        questions = ExamDAO.get_exam_questions(exam_id, include_answer=include_answer)
+        with DatabaseConnection() as connection, connection.cursor() as cursor:
+            if user['role'] == 'STUDENT':
+                window = ClassroomExamDAO.student_window(cursor, exam_id, user['id'])
+                if window:
+                    return False, "Vào bài thi trong Lớp của tôi để nhận câu hỏi.", None
+            elif user['role'] == 'TEACHER':
+                cursor.execute("SELECT 1 FROM exams WHERE id = %s AND teacher_id = %s", (exam_id, user['id']))
+                if not cursor.fetchone():
+                    return False, "Bạn không quản lý đề thi này.", None
+            questions = ExamDAO.read_questions(cursor, exam_id, include_answer=user['role'] != 'STUDENT')
         return True, "Lấy câu hỏi đề thi thành công", questions
 
     @staticmethod
@@ -165,6 +174,9 @@ class ExamService:
         """Get exam results (for teachers viewing their exams)."""
         exam_id = data.get('exam_id') or data.get('id')
         if exam_id:
+            exam = ExamDAO.find_by_id(exam_id)
+            if not exam or (user['role'] != 'ADMIN' and exam['teacher_id'] != user['id']):
+                return False, "Bạn không quản lý đề thi này.", None
             results = ResultDAO.get_results_by_exam(exam_id)
         else:
             results = []
@@ -177,12 +189,15 @@ class ExamService:
         return True, "Lấy lịch sử bài thi thành công", results
 
     @staticmethod
-    def get_exam_results(data: dict) -> tuple[bool, str, dict]:
+    def get_exam_results(data: dict, user: dict) -> tuple[bool, str, dict]:
         """Get detailed results and stats for an exam."""
         exam_id = data.get('exam_id') or data.get('id')
         if not exam_id:
             return False, "Thiếu ID đề thi", None
 
+        exam = ExamDAO.find_by_id(exam_id)
+        if not exam or (user['role'] != 'ADMIN' and exam['teacher_id'] != user['id']):
+            return False, "Bạn không quản lý đề thi này.", None
         results = ResultDAO.get_results_by_exam(exam_id)
         stats = ResultDAO.get_exam_stats(exam_id)
         return True, "Lấy kết quả đề thi thành công", {'results': results, 'stats': stats}

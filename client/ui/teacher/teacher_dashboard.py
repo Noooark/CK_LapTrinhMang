@@ -7,6 +7,7 @@ from client.ui.teacher.classroom_management import ClassroomManagementPanel
 from client.ui.utils import ask_yes_no
 from client.ui.teacher.question_bank import QuestionBankPanel
 from client.ui.teacher.exam_creator import ExamCreatorPanel
+from client.ui.teacher.exam_assignments import ExamAssignmentsPanel
 from client.ui.teacher.result_viewer import ResultViewerPanel
 from client.ui.teacher.monitoring_panel import MonitoringPanel
 
@@ -41,6 +42,7 @@ class TeacherDashboard(ctk.CTkFrame):
             ("classes", "▦", "Lớp học"),
             ("questions", "▤", "Ngân hàng câu hỏi"),
             ("exams", "▱", "Quản lý đề thi"),
+            ("assignments", "▧", "Giao đề và tiến độ"),
             ("results", "▥", "Kết quả thi"),
             ("monitoring", "◉", "Giám sát kỳ thi"),
         )
@@ -69,6 +71,8 @@ class TeacherDashboard(ctk.CTkFrame):
                 connection=self.connection,
                 token=self.token
             )
+        elif panel_name == "assignments":
+            self.current_panel = ExamAssignmentsPanel(self.content_container, self.connection, self.token)
         elif panel_name == "results":
             self.current_panel = ResultViewerPanel(
                 self.content_container,

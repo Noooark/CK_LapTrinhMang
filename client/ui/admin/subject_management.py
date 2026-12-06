@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.utils import (
+    ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR,
     BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
@@ -66,7 +67,7 @@ class SubjectDialog(ctk.CTkToplevel):
         header.grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
         # Form container
-        form_frame = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        form_frame = ScrollableFrame(self, fg_color="transparent")
         form_frame.grid(row=1, column=0, padx=20, pady=0, sticky="nsew")
         form_frame.grid_columnconfigure(0, weight=1)
 

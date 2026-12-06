@@ -70,10 +70,18 @@ class ResultDAO:
             with DatabaseConnection() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT r.*, e.title AS exam_title, s.name AS subject_name "
+                        "SELECT r.id, r.exam_id, r.student_id, r.total_questions, r.submitted_at, "
+                        "CASE WHEN sc.exam_id IS NULL OR p.scores_at_utc <= UTC_TIMESTAMP(6) "
+                        "THEN r.score END AS score, "
+                        "CASE WHEN sc.exam_id IS NULL OR p.scores_at_utc <= UTC_TIMESTAMP(6) "
+                        "THEN r.correct_count END AS correct_count, "
+                        "COALESCE(p.answers_at_utc <= UTC_TIMESTAMP(6), FALSE) AS answers_published, "
+                        "e.title AS exam_title, s.name AS subject_name "
                         "FROM exam_results r "
                         "JOIN exams e ON r.exam_id = e.id "
                         "JOIN subjects s ON e.subject_id = s.id "
+                        "LEFT JOIN classroom_exam_schedules sc ON sc.exam_id = r.exam_id "
+                        "LEFT JOIN classroom_exam_publications p ON p.exam_id = r.exam_id "
                         "WHERE r.student_id = %s ORDER BY r.submitted_at DESC",
                         (student_id,)
                     )

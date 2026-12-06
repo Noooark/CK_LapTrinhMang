@@ -10,6 +10,7 @@ from common.camera import CAMERA_THRESHOLDS
 from client.ui.admin.subject_management import SubjectDialog
 from client.network import ServerConnection
 from client.ui.utils import (
+    ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR, WARNING_COLOR,
     BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
@@ -119,7 +120,7 @@ class ViewExamDialog(ctk.CTkToplevel):
         status_badge.pack(side="left")
 
         # 2. Scrollable container for question cards
-        self.scroll_frame = ctk.CTkScrollableFrame(self)
+        self.scroll_frame = ScrollableFrame(self)
         self.scroll_frame.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="nsew")
         self.scroll_frame.grid_columnconfigure(0, weight=1)
 
@@ -373,7 +374,7 @@ class CreateExamDialog(ctk.CTkToplevel):
         ).grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
         # Container
-        container = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        container = ScrollableFrame(self, fg_color="transparent")
         container.grid(row=1, column=0, padx=25, pady=0, sticky="nsew")
         container.grid_columnconfigure(0, weight=1)
 
@@ -901,8 +902,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
 
         self.start_btn = ctk.CTkButton(
             right_box,
-            text="▶️ Bắt đầu",
-            width=95,
+            text="Mở công khai",
+            width=110,
             height=34,
             fg_color=PRIMARY_COLOR,
             hover_color=PRIMARY_HOVER,

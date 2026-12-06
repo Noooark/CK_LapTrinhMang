@@ -19,6 +19,7 @@ from client.ui.student.exam_notice import exam_notice
 from client.network import ServerConnection
 from client.request_worker import RequestWorker
 from client.ui.utils import (
+    ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR,
     ACCENT, ACCENT_HOVER, ACCENT_TEXT, BG_BORDER, BG_DARK, BG_DARKEST,
     BG_ELEVATED, BG_HOVER, FONT, TEXT_MUTED, TEXT_PRIMARY, TEXT_SUBTLE,
@@ -274,7 +275,7 @@ class ExamTakingPanel(ctk.CTkFrame):
         self.diff_badge.grid(row=0, column=1, sticky="e", padx=(8, 0))
 
         # --- Question Card (scrollable) ---
-        self.question_card = ctk.CTkScrollableFrame(
+        self.question_card = ScrollableFrame(
             self.question_container,
             width=1,
             height=1,
@@ -434,7 +435,7 @@ class ExamTakingPanel(ctk.CTkFrame):
         self.progress_bar.grid(row=2, column=0, padx=16, pady=(0, 10), sticky="ew")
 
         # Scrollable question grid
-        self.grid_scroll = ctk.CTkScrollableFrame(
+        self.grid_scroll = ScrollableFrame(
             sidebar,
             width=200,
             height=1,
@@ -923,13 +924,13 @@ class ExamTakingPanel(ctk.CTkFrame):
 
         self._stop_monitoring()
         result = response["data"]
-        score = float(result["score"])
-        show_info(
-            "Kết quả thi",
-            f"Nộp bài thành công. Điểm: {score:.2f}/10. "
-            f"Số câu đúng: {result['correct_count']}/{result['total_questions']}.",
-            parent=self,
-        )
+        score = result["score"]
+        if score is None:
+            message = "Đã nộp bài. Điểm sẽ xuất hiện trong Lịch sử bài thi sau khi giáo viên công bố."
+        else:
+            message = (f"Nộp bài thành công. Điểm: {float(score):.2f}/10. "
+                       f"Số câu đúng: {result['correct_count']}/{result['total_questions']}.")
+        show_info("Kết quả thi", message, parent=self)
         self.on_submitted({**result, "close_window": self.close_after_submit})
 
     def _stop_monitoring(self):

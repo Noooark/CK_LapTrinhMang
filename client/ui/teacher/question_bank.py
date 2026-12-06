@@ -7,6 +7,7 @@ import customtkinter as ctk
 from client.network import ServerConnection
 from client.request_worker import RequestWorker
 from client.ui.utils import (
+    ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR,
     BG_ELEVATED, BG_HOVER, FONT, style_treeview, show_error, show_info, show_warning, ask_yes_no
 )
@@ -64,7 +65,7 @@ class QuestionDialog(ctk.CTkToplevel):
         header.grid(row=0, column=0, padx=25, pady=(15, 10), sticky="w")
 
         # Scrollable / Form container
-        form = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        form = ScrollableFrame(self, fg_color="transparent")
         form.grid(row=1, column=0, padx=25, pady=0, sticky="nsew")
         form.grid_columnconfigure(0, weight=1)
 
@@ -387,7 +388,7 @@ class SubjectBankDialog(ctk.CTkToplevel):
         ).grid(row=0, column=2)
 
         # 3. Scrollable list of Question Cards (Just like ViewExamDialog!)
-        self.scroll_frame = ctk.CTkScrollableFrame(self)
+        self.scroll_frame = ScrollableFrame(self)
         self.scroll_frame.grid(row=2, column=0, padx=20, pady=(0, 8), sticky="nsew")
         self.scroll_frame.grid_columnconfigure(0, weight=1)
 
