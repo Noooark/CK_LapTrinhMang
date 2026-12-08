@@ -6,6 +6,7 @@ from common.camera import CAMERA_THRESHOLDS
 from server.dao.exam_dao import ExamDAO
 from server.dao.classroom_exam_dao import ClassroomExamDAO
 from server.database import DatabaseConnection
+from server.service.classroom_exam_service import display_windows
 from server.dao.question_dao import QuestionDAO
 from server.dao.result_dao import ResultDAO
 from server.dao.subject_dao import SubjectDAO
@@ -21,6 +22,10 @@ class ExamService:
             exams = ExamDAO.find_by_teacher(user['id'])
         else:
             exams = ExamDAO.find_all()
+        display_windows(exam for exam in exams if exam.get("window_status"))
+        for exam in exams:
+            if exam.get("window_status") == "CLOSED":
+                exam["status"] = "ENDED"
         return True, "Lấy danh sách đề thi thành công", exams
 
     @staticmethod

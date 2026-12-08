@@ -6,7 +6,6 @@ Multi-threaded server that handles multiple client connections.
 import socket
 import ssl
 import threading
-import signal
 import sys
 import configparser
 import os
@@ -24,9 +23,11 @@ logger = logging.getLogger('QuizServer')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from server.client_handler import ClientHandler
+from server.dao.classroom_exam_dao import ClassroomExamDAO
 from pymysql import MySQLError
 from server.service.snapshot_service import SnapshotService
 from server.service.auth_service import AuthService
+from server.service.server_journal import ServerJournal
 from server.service.proctoring_service import ProctoringService
 
 
@@ -45,6 +46,7 @@ class QuizServer:
 
         # Shared auth service (session store)
         self.auth_service = AuthService()
+        self.journal = ServerJournal()
         self.monitor_stop = threading.Event()
         self.tls_context = tls_context
         self.snapshots = snapshots
@@ -59,6 +61,8 @@ class QuizServer:
             self.server_socket.settimeout(1.0)  # Allow periodic check for shutdown
             self.running = True
             self.monitor_stop.clear()
+            bound_host, bound_port = self.server_socket.getsockname()
+            self.journal.event("SERVER_START", f"{bound_host}:{bound_port}")
             threading.Thread(target=self._monitor_heartbeats, daemon=True).start()
             if self.snapshots is not None:
                 threading.Thread(target=self._cleanup_snapshots, daemon=True).start()
@@ -75,7 +79,7 @@ class QuizServer:
                 try:
                     client_socket, address = self.server_socket.accept()
                     handler = ClientHandler(client_socket, address, self.auth_service,
-                                            self.tls_context, self.snapshots)
+                                            self.tls_context, self.snapshots, self.journal)
                     with self.lock:
                         self.clients.append(handler)
                     handler.start()
@@ -106,13 +110,20 @@ class QuizServer:
     def _monitor_heartbeats(self):
         while not self.monitor_stop.wait(2):
             try:
+                ClassroomExamDAO.close_due()
+            except MySQLError:
+                logger.exception("Scheduled exam closure failed")
+            try:
                 ProctoringService.sweep_timeouts()
             except MySQLError:
                 logger.exception("Heartbeat sweep failed")
 
     def stop(self):
         """Stop the server and clean up."""
+        was_running = self.running
         self.running = False
+        if was_running:
+            self.journal.stop()
         self.monitor_stop.set()
         logger.info("🛑 Đang dừng server...")
 
@@ -178,10 +189,4 @@ if __name__ == '__main__':
         tls_context=tls_context_from_env(), snapshots=SnapshotService.from_env()
     )
 
-    # Handle Ctrl+C gracefully
-    def signal_handler(sig, frame):
-        server.stop()
-        sys.exit(0)
-
-    signal.signal(signal.SIGINT, signal_handler)
     server.start()

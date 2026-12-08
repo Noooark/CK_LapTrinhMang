@@ -3,6 +3,7 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.dashboard_layout import build_dashboard, select_section
+from client.ui.support_reports import SupportReportsPanel
 from client.ui.teacher.classroom_management import ClassroomManagementPanel
 from client.ui.utils import ask_yes_no
 from client.ui.teacher.question_bank import QuestionBankPanel
@@ -45,6 +46,7 @@ class TeacherDashboard(ctk.CTkFrame):
             ("assignments", "▧", "Giao đề và tiến độ"),
             ("results", "▥", "Kết quả thi"),
             ("monitoring", "◉", "Giám sát kỳ thi"),
+            ("support", "◇", "Báo cáo sự cố"),
         )
         self.sidebar, self.content_container, self.menu_buttons = build_dashboard(
             self, "Giáo viên", self.user_info, sections, self._show_panel, self._handle_logout,
@@ -82,6 +84,9 @@ class TeacherDashboard(ctk.CTkFrame):
 
         elif panel_name == "monitoring":
             self.current_panel = MonitoringPanel(self.content_container, self.connection, self.token)
+
+        elif panel_name == "support":
+            self.current_panel = SupportReportsPanel(self.content_container, self.connection, self.token)
 
         if self.current_panel:
             self.current_panel.grid(row=0, column=0, sticky="nsew")

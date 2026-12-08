@@ -3,12 +3,25 @@ from server.database import DatabaseConnection
 
 SCHEDULE_COLUMNS = (
     "sc.opens_at_utc, sc.closes_at_utc, "
-    "CASE WHEN e.status = 'ENDED' OR UTC_TIMESTAMP(6) >= sc.closes_at_utc THEN 'CLOSED' "
+    "CASE WHEN sc.exam_id IS NULL THEN NULL "
+    "WHEN e.status = 'ENDED' OR UTC_TIMESTAMP(6) >= sc.closes_at_utc THEN 'CLOSED' "
     "WHEN UTC_TIMESTAMP(6) < sc.opens_at_utc THEN 'SCHEDULED' ELSE 'OPEN' END AS window_status"
 )
 
 
 class ClassroomExamDAO:
+    @staticmethod
+    def close_due():
+        """Persist the scheduled cutoff even if the server was offline when it passed."""
+        with DatabaseConnection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE exams e JOIN classroom_exam_schedules sc ON sc.exam_id = e.id "
+                "SET e.status = 'ENDED', e.end_time = "
+                "TIMESTAMPADD(SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), sc.closes_at_utc), NOW()) "
+                "WHERE e.status = 'ACTIVE' AND sc.closes_at_utc <= UTC_TIMESTAMP()"
+            )
+            return cursor.rowcount
+
     @staticmethod
     def assign(teacher_id, exam_id, classroom_ids, opens, closes):
         with DatabaseConnection() as connection, connection.cursor() as cursor:

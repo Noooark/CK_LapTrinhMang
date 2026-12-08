@@ -57,11 +57,9 @@ class AuthService:
 
     def logout(self, token: str) -> tuple[bool, str, None]:
         """Remove session."""
-        if token in self._sessions:
-            username = self._sessions[token].get('username', 'unknown')
-            del self._sessions[token]
-            logger.info(f"User '{username}' logged out")
-            return True, "Đăng xuất thành công", None
+        user = self._sessions.pop(token, None)
+        if user:
+            logger.info("User '%s' logged out", user['username'])
         return True, "Đăng xuất thành công", None
 
     def validate_token(self, token: str) -> dict | None:

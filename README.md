@@ -96,7 +96,8 @@ mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_c
 ```
 
 - **Giáo viên → Giao đề và tiến độ** chọn đề nháp, một hoặc nhiều lớp phụ trách, giờ mở và hạn nộp
-  theo giờ Việt Nam (UTC+7). Sau khi giao, đề tự mở theo lịch.
+  theo giờ Việt Nam (UTC+7). Đề tự mở theo lịch và chuyển sang **Đã kết thúc** khi tới hạn nộp.
+  Màn hình **Quản lý đề thi** tự cập nhật trạng thái.
 - Chọn một dòng đề và lớp để xem trạng thái từng sinh viên. Dùng **Làm mới** để tải tiến độ mới nhất.
 - **Sinh viên → Lớp của tôi** chọn lớp và đề được giao. Đồng hồ làm bài dừng ở hạn nộp hoặc khi hết
   thời lượng của đề, tùy thời điểm nào đến trước. Server vẫn dùng khoảng gia hạn gửi bài hiện có để xử lý
@@ -119,6 +120,34 @@ Giáo viên có thể lưu lời giải cho từng câu trước khi công bố.
 
 Sinh viên xem các phần đã công bố tại **Lịch sử bài thi** và bấm đúp vào bài đã nộp để xem chi tiết.
 Đề công khai tiếp tục trả điểm ngay sau khi nộp.
+
+## Nhật ký máy chủ
+
+Áp dụng migration sau trong cơ sở dữ liệu QuizApp, rồi khởi động lại Server và Client.
+
+```powershell
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_server_journal.sql"
+```
+
+Trong **Admin → Nhật ký máy chủ**, tab **Kết nối tài khoản** hiển thị thời gian vào, thời gian ra
+và lý do kết thúc cho từng lượt kết nối đã xác thực. Nếu Client kết nối lại bằng phiên còn hiệu lực,
+một lượt mới bắt đầu khi server nhận yêu cầu xác thực đầu tiên trên kết nối mới.
+Tab **Sự kiện máy chủ** hiển thị lúc server khởi động hoặc dừng, kết nối TCP, đăng nhập, đăng xuất
+và lỗi kết nối. Dữ liệu được lưu trong MySQL, giờ hiển thị là giờ Việt Nam (UTC+7).
+Phiên bị gián đoạn khi server dừng đột ngột có thể thiếu giờ ra. Nhật ký bắt đầu ghi từ khi
+server chạy với bản cập nhật này.
+
+## Báo cáo sự cố và vận hành hệ thống
+
+Áp dụng migration sau khi đã cập nhật cơ sở dữ liệu lớp học và giao đề, rồi khởi động lại Server và Client.
+
+```bash
+mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_admin_support.sql"
+```
+
+- Giáo viên và sinh viên mở **Báo cáo sự cố** để gửi báo cáo, chọn đề hoặc lớp liên quan nếu có và xem phản hồi. Sinh viên còn có thể gửi từ **Lịch sử bài thi** với đề đã chọn.
+- Admin mở **Báo cáo sự cố** để kiểm tra lượt thi và thời điểm server nhận bài, phản hồi người gửi và cập nhật trạng thái.
+- **Vận hành hệ thống** tự làm mới mỗi 5 giây. Màn hình hiển thị kỳ thi đang mở, lượt thi mất tín hiệu từ 30 giây, yêu cầu nộp bài bị server trả lỗi trong 24 giờ gần nhất và báo cáo chưa xử lý xong. Mỗi lần gửi lại bị lỗi được tính riêng.
 
 ## Môn học và giám sát
 

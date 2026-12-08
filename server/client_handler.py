@@ -3,6 +3,7 @@ Client Handler - Processes incoming requests from each connected client.
 Each client connection runs in its own thread.
 """
 
+import socket
 import threading
 import ssl
 import logging
@@ -17,7 +18,9 @@ from server.service.classroom_exam_service import ClassroomExamService
 from server.service.exam_publication_service import ExamPublicationService
 from server.service.question_service import QuestionService
 from server.service.exam_service import ExamService
-from server.service.proctoring_service import ProctoringService
+from server.service.proctoring_service import ProctoringService, valid_id
+from server.service.support_service import SupportService
+from server.database import DatabaseConnection
 from server.dao.subject_dao import SubjectDAO
 
 logger = logging.getLogger(__name__)
@@ -26,21 +29,25 @@ logger = logging.getLogger(__name__)
 class ClientHandler(threading.Thread):
     """Handles communication with a single connected client."""
 
-    def __init__(self, client_socket, address, auth_service: AuthService, tls_context=None, snapshots=None):
+    def __init__(self, client_socket, address, auth_service: AuthService, tls_context=None, snapshots=None, journal=None):
         super().__init__(daemon=True)
         self.client_socket = client_socket
         self.address = address
         self.auth_service = auth_service
         self.tls_context = tls_context
         self.snapshots = snapshots
+        self.journal = journal
+        self.address_text = f"{address[0]}:{address[1]}"
         self.running = True
 
     def run(self):
         """Main loop: receive and process requests."""
-        addr_str = f"{self.address[0]}:{self.address[1]}"
+        addr_str = self.address_text
         logger.info(f"[+] Client connected: {addr_str}")
 
         try:
+            if self.journal:
+                self.journal.event("SOCKET_OPENED", addr_str)
             if self.tls_context is not None:
                 self.client_socket.settimeout(5)
                 self.client_socket = self.tls_context.wrap_socket(self.client_socket, server_side=True)
@@ -58,10 +65,16 @@ class ClientHandler(threading.Thread):
 
         except (ssl.SSLError, TimeoutError):
             logger.warning("TLS handshake failed or timed out for %s", addr_str)
+            if self.journal:
+                self.journal.event("TLS_ERROR", addr_str)
         except Exception as e:
             logger.error(f"Error handling client {addr_str}: {e}")
+            if self.journal:
+                self.journal.event("CONNECTION_ERROR", addr_str)
         finally:
             self._cleanup()
+            if self.journal:
+                self.journal.disconnect(self, addr_str)
 
     def _handle_request(self, request: dict) -> dict:
         """Route request to appropriate handler based on command."""
@@ -84,10 +97,31 @@ class ClientHandler(threading.Thread):
         if not user:
             return self._error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.")
 
+        # A valid token may resume on a new TCP connection.
+        if self.journal:
+            self.journal.seen(self, token, user, self.address_text)
+
         # --- Route to handler ---
         try:
             handler_map = {
                 CommandType.LOGOUT: lambda: self._handle_logout(token),
+                CommandType.GET_SERVER_JOURNAL: lambda: self._require_role(
+                    user, ['ADMIN'], lambda: self.journal.read(data, user["id"]) if self.journal else
+                    (False, "Nhật ký máy chủ chưa sẵn sàng.", None),
+                ),
+
+                CommandType.GET_SUPPORT_CONTEXTS: lambda: self._require_role(
+                    user, ['TEACHER', 'STUDENT'], lambda: SupportService.contexts(user)),
+                CommandType.CREATE_SUPPORT_REPORT: lambda: self._require_role(
+                    user, ['TEACHER', 'STUDENT'], lambda: SupportService.create(data, user)),
+                CommandType.GET_SUPPORT_REPORTS: lambda: self._require_role(
+                    user, ['ADMIN', 'TEACHER', 'STUDENT'], lambda: SupportService.list_reports(data, user)),
+                CommandType.GET_SUPPORT_REPORT_DETAIL: lambda: self._require_role(
+                    user, ['ADMIN', 'TEACHER', 'STUDENT'], lambda: SupportService.detail(data, user)),
+                CommandType.UPDATE_SUPPORT_REPORT: lambda: self._require_role(
+                    user, ['ADMIN'], lambda: SupportService.update(data, user)),
+                CommandType.GET_ADMIN_OPERATIONS: lambda: self._require_role(
+                    user, ['ADMIN'], lambda: SupportService.operations(user)),
 
                 # User management (ADMIN only)
                 CommandType.GET_USERS: lambda: self._require_role(user, ['ADMIN'], lambda: UserService.get_all_users(data.get('role'))),
@@ -157,7 +191,7 @@ class ClientHandler(threading.Thread):
                 # Student exam operations
                 CommandType.GET_AVAILABLE_EXAMS: lambda: self._available_exams(user),
                 CommandType.GET_EXAM_QUESTIONS: lambda: ExamService.get_exam_questions(data, user),
-                CommandType.SUBMIT_EXAM: lambda: self._require_role(user, ['STUDENT'], lambda: ProctoringService.submit(data, user)),
+                CommandType.SUBMIT_EXAM: lambda: self._require_role(user, ['STUDENT'], lambda: self._submit_exam(data, user)),
 
                 CommandType.START_EXAM_ATTEMPT: lambda: self._require_role(
                     user, ['STUDENT'], lambda: ProctoringService.start(data, user, self._snapshot_days())),
@@ -206,6 +240,26 @@ class ClientHandler(threading.Thread):
             logger.exception("Error processing command %s", command)
             return self._error("Lỗi máy chủ")
 
+    @staticmethod
+    def _submit_exam(data, user):
+        success = False
+        try:
+            result = ProctoringService.submit(data, user)
+            success = result[0]
+            return result
+        finally:
+            if not success:
+                exam_id = data.get("exam_id")
+                try:
+                    with DatabaseConnection() as db, db.cursor() as cur:
+                        cur.execute(
+                            "INSERT INTO exam_submission_failures (student_id, exam_id, occurred_at_utc) "
+                            "VALUES (%s,%s,UTC_TIMESTAMP(6))",
+                            (user["id"], exam_id if valid_id(exam_id) else None),
+                        )
+                except MySQLError:
+                    logger.warning("Could not record a failed submission for operational statistics.")
+
     def _snapshot_days(self):
         if self.snapshots and isinstance(self.client_socket, ssl.SSLSocket):
             return self.snapshots.days
@@ -230,11 +284,16 @@ class ClientHandler(threading.Thread):
         username = data.get('username', '')
         password = data.get('password', '')
         success, message, result_data = self.auth_service.login(username, password)
+        if success and self.journal:
+            self.journal.seen(self, result_data["token"], result_data["user"], self.address_text, login=True)
         return self._response("SUCCESS" if success else "ERROR", message, result_data)
 
     def _handle_logout(self, token: str) -> tuple:
         """Handle logout request."""
-        return self.auth_service.logout(token)
+        result = self.auth_service.logout(token)
+        if self.journal:
+            self.journal.logout(token)
+        return result
 
     def _handle_get_subjects(self, user: dict) -> tuple:
         """Get subjects - teachers see only their subjects."""
@@ -296,5 +355,9 @@ class ClientHandler(threading.Thread):
             pass
 
     def stop(self):
-        """Stop the client handler."""
+        """Wake a handler waiting on the socket so it can finish."""
         self.running = False
+        try:
+            self.client_socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass

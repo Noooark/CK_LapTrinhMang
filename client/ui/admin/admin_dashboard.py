@@ -7,6 +7,9 @@ from client.ui.utils import ask_yes_no
 from client.ui.admin.user_management import UserManagementPanel
 from client.ui.admin.classroom_directory import ClassroomDirectoryPanel
 from client.ui.admin.stats_panel import SystemStatsPanel
+from client.ui.admin.server_journal import ServerJournalPanel
+from client.ui.admin.operations_dashboard import OperationsDashboardPanel
+from client.ui.support_reports import SupportReportsPanel
 
 
 class AdminDashboard(ctk.CTkFrame):
@@ -39,6 +42,9 @@ class AdminDashboard(ctk.CTkFrame):
             ("users", "▤", "Người dùng"),
             ("classes", "▱", "Lớp học"),
             ("stats", "▥", "Thống kê"),
+            ("operations", "◉", "Vận hành hệ thống"),
+            ("support", "◇", "Báo cáo sự cố"),
+            ("journal", "≡", "Nhật ký máy chủ"),
         )
         self.sidebar, self.content_container, self.menu_buttons = build_dashboard(
             self, "Quản trị viên", self.user_info, sections, self._show_panel, self._handle_logout,
@@ -71,8 +77,24 @@ class AdminDashboard(ctk.CTkFrame):
                 token=self.token
             )
 
+        elif panel_name == "operations":
+            self.current_panel = OperationsDashboardPanel(
+                self.content_container, self.connection, self.token, self._open_reports,
+            )
+        elif panel_name == "support":
+            self.current_panel = SupportReportsPanel(
+                self.content_container, self.connection, self.token, admin=True,
+            )
+        elif panel_name == "journal":
+            self.current_panel = ServerJournalPanel(self.content_container, self.connection, self.token)
+
         if self.current_panel:
             self.current_panel.grid(row=0, column=0, sticky="nsew")
+
+    def _open_reports(self, report_id=None):
+        self._show_panel("support")
+        if report_id is not None:
+            self.current_panel.open_report(report_id)
 
     def _handle_logout(self):
         confirm = ask_yes_no("Đăng xuất", "Bạn có chắc chắn muốn đăng xuất?", parent=self)

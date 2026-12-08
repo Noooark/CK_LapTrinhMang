@@ -1,5 +1,6 @@
 import threading
 import tkinter as tk
+from queue import Empty, SimpleQueue
 from typing import Any, Callable, Dict
 
 import customtkinter as ctk
@@ -25,6 +26,8 @@ class LoginFrame(ctk.CTkFrame):
         self.connection = connection
         self.on_login_success = on_login_success
         self.show_pass_var = ctk.BooleanVar(value=False)
+        self.login_responses = SimpleQueue()
+        self.login_poll_job = None
         self._build_ui()
 
     def _build_ui(self):
@@ -169,6 +172,8 @@ class LoginFrame(ctk.CTkFrame):
             self._eye_btn.configure(text="Hiển thị mật khẩu")
 
     def _start_login(self):
+        if self.login_btn.cget("state") == "disabled":
+            return
         username = self.username_entry.get().strip()
         password = self.password_entry.get()
 
@@ -182,48 +187,49 @@ class LoginFrame(ctk.CTkFrame):
             self.password_entry.focus()
             return
 
-        # Transition to loading state
         self.error_label.configure(text="")
         self.login_btn.configure(state="disabled", text="Đang đăng nhập…")
+        self.login_poll_job = self.after(50, self._poll_login)
 
         threading.Thread(
             target=self._login_worker,
-            args=(username, password),
+            args=(self.connection, self.login_responses, username, password),
             daemon=True,
         ).start()
 
-    def _login_worker(self, username: str, password: str):
+    @staticmethod
+    def _login_worker(connection, responses, username: str, password: str):
         try:
-            response = self.connection.send_request(
-                command="LOGIN",
-                data={"username": username, "password": password},
+            response = connection.send_request(
+                command="LOGIN", data={"username": username, "password": password},
             )
+        except Exception as exc:
+            response = {"status": "ERROR", "message": f"Lỗi kết nối: {exc}"}
+        responses.put(response)
 
-            if response and response.get("status") == "SUCCESS":
-                data = response.get("data", {})
-                user_info = data.get("user", {})
-                token = data.get("token", "")
-                self.after(0, lambda: self._on_success(user_info, token))
-            else:
-                msg = (
-                    response.get("message", "Đăng nhập thất bại!")
-                    if response
-                    else "Không nhận được phản hồi từ máy chủ."
-                )
-                self.after(0, lambda: self._show_error(msg))
-        except Exception as e:
-            self.after(0, self._show_error, f"Lỗi kết nối: {e}")
+    def _poll_login(self):
+        self.login_poll_job = None
+        try:
+            response = self.login_responses.get_nowait()
+        except Empty:
+            self.login_poll_job = self.after(50, self._poll_login)
+            return
 
-    def _on_success(self, user_info: dict, token: str):
-        self.login_btn.configure(state="normal", text="Đăng nhập")
-        self.on_login_success(user_info, token)
+        if response and response.get("status") == "SUCCESS":
+            data = response.get("data") or {}
+            self.on_login_success(data.get("user", {}), data.get("token", ""))
+        else:
+            message = response.get("message") if response else "Không nhận được phản hồi từ máy chủ."
+            self._show_error(message or "Đăng nhập thất bại!")
 
     def _show_error(self, message: str):
         self.login_btn.configure(state="normal", text="Đăng nhập")
         self.error_label.configure(text=f"⚠  {message}")
 
     def reset_fields(self):
-        """Clears all inputs when returning to the login screen."""
+        """Clear the form when no login request is pending."""
+        if self.login_poll_job is not None:
+            return
         self.username_entry.delete(0, "end")
         self.password_entry.delete(0, "end")
         self.error_label.configure(text="")
@@ -233,3 +239,9 @@ class LoginFrame(ctk.CTkFrame):
         self.password_entry.configure(show="*")
         self._eye_btn.configure(text="Hiển thị mật khẩu")
         self.username_entry.focus()
+
+    def destroy(self):
+        if self.login_poll_job is not None:
+            self.after_cancel(self.login_poll_job)
+            self.login_poll_job = None
+        super().destroy()

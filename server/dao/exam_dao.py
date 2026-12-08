@@ -6,6 +6,7 @@ import logging
 from datetime import datetime
 from common.camera import CAMERA_THRESHOLDS
 from server.database import DatabaseConnection
+from server.dao.classroom_exam_dao import SCHEDULE_COLUMNS
 
 logger = logging.getLogger(__name__)
 
@@ -28,10 +29,11 @@ class ExamDAO:
             with DatabaseConnection() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT e.*, s.name AS subject_name, u.full_name AS teacher_name "
+                        f"SELECT e.*, s.name AS subject_name, u.full_name AS teacher_name, {SCHEDULE_COLUMNS} "
                         "FROM exams e "
                         "JOIN subjects s ON e.subject_id = s.id "
                         "JOIN users u ON e.teacher_id = u.id "
+                        "LEFT JOIN classroom_exam_schedules sc ON sc.exam_id = e.id "
                         "ORDER BY e.created_at DESC"
                     )
                     rows = cur.fetchall()
@@ -65,8 +67,9 @@ class ExamDAO:
             with DatabaseConnection() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT e.*, s.name AS subject_name "
+                        f"SELECT e.*, s.name AS subject_name, {SCHEDULE_COLUMNS} "
                         "FROM exams e JOIN subjects s ON e.subject_id = s.id "
+                        "LEFT JOIN classroom_exam_schedules sc ON sc.exam_id = e.id "
                         "WHERE e.teacher_id = %s ORDER BY e.created_at DESC",
                         (teacher_id,)
                     )
@@ -165,7 +168,10 @@ class ExamDAO:
                         )
                     elif status == 'ENDED':
                         cur.execute(
-                            "UPDATE exams SET status=%s, end_time=NOW() WHERE id=%s AND status='ACTIVE'",
+                            "UPDATE exams e LEFT JOIN classroom_exam_schedules sc ON sc.exam_id = e.id "
+                            "SET e.status=%s, e.end_time=TIMESTAMPADD(SECOND, LEAST(0, "
+                            "COALESCE(TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), sc.closes_at_utc), 0)), NOW()) "
+                            "WHERE e.id=%s AND e.status='ACTIVE'",
                             (status, exam_id)
                         )
                     else:

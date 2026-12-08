@@ -18,9 +18,10 @@ class ResultHistoryPanel(ctk.CTkFrame):
     Modern dashboard with prominent KPI metrics and color-coded results.
     """
 
-    def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
+    def __init__(self, master, connection: ServerConnection, token: str, on_report_issue=None, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
         self.worker = RequestWorker(connection, token)
+        self.on_report_issue = on_report_issue
         self.results_cache: List[Dict[str, Any]] = []
 
         self._build_ui()
@@ -63,6 +64,13 @@ class ResultHistoryPanel(ctk.CTkFrame):
             command=self.refresh_data
         )
         self.refresh_btn.grid(row=0, column=1, rowspan=2, sticky="e")
+        if self.on_report_issue:
+            self.report_btn = ctk.CTkButton(
+                header, text="Báo sự cố", width=100, height=38, fg_color=BG_ELEVATED,
+                hover_color=BG_HOVER, state="disabled", command=self._report_selected,
+            )
+            self.report_btn.grid(row=0, column=2, rowspan=2, sticky="e", padx=(8, 0))
+
 
         # ── 2. Summary KPI Metric Cards ───────────────────────────────
         stats_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -161,6 +169,8 @@ class ResultHistoryPanel(ctk.CTkFrame):
         scrollbar.grid(row=0, column=1, sticky="ns", pady=1)
         horizontal.grid(row=1, column=0, sticky="ew")
 
+        if self.on_report_issue:
+            self.tree.bind("<<TreeviewSelect>>", self._update_report_button)
         self.tree.bind("<Double-1>", lambda e: self._view_details())
         self.tree.tag_configure("pass", foreground=SUCCESS_COLOR)
         self.tree.tag_configure("fail", foreground=DANGER_COLOR)
@@ -238,6 +248,16 @@ class ResultHistoryPanel(ctk.CTkFrame):
             self.lbl_pass.configure(text="—")
 
         self.status_label.configure(text=f"{len(self.results_cache)} bài đã nộp · {total} bài có điểm")
+
+    def _update_report_button(self, _event=None):
+        self.report_btn.configure(state="normal" if self.tree.selection() else "disabled")
+
+    def _report_selected(self):
+        selected = self.tree.selection()
+        if selected:
+            row = next((item for item in self.results_cache if str(item["id"]) == selected[0]), None)
+            if row:
+                self.on_report_issue(row["exam_id"])
 
     def _view_details(self):
         selected = self.tree.selection()

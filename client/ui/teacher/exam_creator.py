@@ -9,6 +9,7 @@ import customtkinter as ctk
 from common.camera import CAMERA_THRESHOLDS
 from client.ui.admin.subject_management import SubjectDialog
 from client.network import ServerConnection
+from client.request_worker import RequestWorker
 from client.ui.utils import (
     ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR, WARNING_COLOR,
@@ -809,15 +810,27 @@ class ExamCreatorPanel(ctk.CTkFrame):
     Teacher panel for managing exams: Create exam, Start exam, End exam, Delete exam.
     """
 
+    STATUSES = {
+        "DRAFT": "Bản nháp",
+        "SCHEDULED": "Chưa mở",
+        "ACTIVE": "Đang mở",
+        "ENDED": "Đã kết thúc",
+    }
+    REFRESH_INTERVAL_MS = 4000
+
     def __init__(self, master, connection: ServerConnection, token: str, **kwargs):
         super().__init__(master, **kwargs)
         self.connection = connection
         self.token = token
+        self.worker = RequestWorker(connection, token)
+        self.loading_exams = False
         self.exams_cache: List[Dict[str, Any]] = []
         self.subjects_cache: List[Dict[str, Any]] = []
 
         self._build_ui()
         self.refresh_data()
+        self.poll_job = self.after(75, self._poll)
+        self.refresh_job = self.after(self.REFRESH_INTERVAL_MS, self._refresh_periodically)
 
     def _build_ui(self):
         self.grid_rowconfigure(2, weight=1)
@@ -866,7 +879,7 @@ class ExamCreatorPanel(ctk.CTkFrame):
         self.status_filter_var = ctk.StringVar(value="Tất cả trạng thái")
         self.status_filter_menu = ctk.CTkOptionMenu(
             left_box,
-            values=["Tất cả trạng thái", "DRAFT", "ACTIVE", "ENDED"],
+            values=["Tất cả trạng thái", *self.STATUSES.values()],
             variable=self.status_filter_var,
             command=lambda v: self._apply_filter(),
             width=150,
@@ -957,8 +970,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
         self.tree.heading("duration", text="Thời gian")
         self.tree.heading("questions", text="Số câu")
         self.tree.heading("status", text="Trạng thái")
-        self.tree.heading("start_time", text="Bắt đầu")
-        self.tree.heading("end_time", text="Kết thúc")
+        self.tree.heading("start_time", text="Giờ mở")
+        self.tree.heading("end_time", text="Hạn / Kết thúc")
 
         self.tree.column("id", width=45, anchor="center")
         self.tree.column("title", width=220, anchor="w")
@@ -990,56 +1003,62 @@ class ExamCreatorPanel(ctk.CTkFrame):
         )
         self.status_label.grid(row=3, column=0, padx=20, pady=(0, 10), sticky="w")
 
+    def _poll(self):
+        self.poll_job = self.after(75, self._poll)
+        self.worker.dispatch()
+
+    def _refresh_periodically(self):
+        self.refresh_job = self.after(self.REFRESH_INTERVAL_MS, self._refresh_periodically)
+        self._load_exams()
+
     def refresh_data(self):
-        self.status_label.configure(text="Đang làm mới đề thi...")
+        self.status_label.configure(text="Đang làm mới đề thi…")
+        self._load_exams()
+        self.worker.request("GET_SUBJECTS", {}, self._on_subjects_loaded)
 
-        def worker():
-            try:
-                e_resp = self.connection.send_request("GET_EXAMS", token=self.token)
-                s_resp = self.connection.send_request("GET_SUBJECTS", token=self.token)
-                self.after(0, lambda: self._on_data_loaded(e_resp, s_resp))
-            except Exception as e:
-                self.after(0, lambda: self._on_error(str(e)))
+    def _load_exams(self):
+        if not self.loading_exams:
+            self.loading_exams = True
+            self.worker.request("GET_EXAMS", {}, self._on_exams_loaded)
 
-        threading.Thread(target=worker, daemon=True).start()
+    def _on_exams_loaded(self, response):
+        self.loading_exams = False
+        if response["status"] != "SUCCESS":
+            self.status_label.configure(text=response["message"])
+            return
+        exams = response["data"] or []
+        if exams != self.exams_cache or not self.status_label.cget("text").startswith("Hiển thị "):
+            self.exams_cache = exams
+            self._apply_filter()
 
-    def _on_data_loaded(self, e_resp, s_resp):
-        if e_resp and e_resp.get("status") == "SUCCESS":
-            self.exams_cache = e_resp.get("data") or []
-        else:
-            self.exams_cache = []
-
-        if s_resp and s_resp.get("status") == "SUCCESS":
-            self.subjects_cache = s_resp.get("data") or []
-
-        self._apply_filter()
-
-    def _on_error(self, err):
-        self.status_label.configure(text=f"Lỗi: {err}")
-        show_error("Lỗi kết nối", err, parent=self)
+    def _on_subjects_loaded(self, response):
+        if response["status"] == "SUCCESS":
+            self.subjects_cache = response["data"] or []
 
     def _apply_filter(self):
         query = self.search_entry.get().strip().lower()
         sel_status = self.status_filter_var.get()
 
-        for item in self.tree.get_children():
-            self.tree.delete(item)
+        selection = self.tree.selection()
+        first_visible = self.tree.yview()[0]
+        self.tree.delete(*self.tree.get_children())
 
         subj_lookup = {s.get("id"): s.get("name") for s in self.subjects_cache}
 
         count = 0
         for exam in self.exams_cache:
             title = str(exam.get("title", "")).lower()
-            status = str(exam.get("status", "DRAFT"))
+            status = "SCHEDULED" if exam.get("window_status") == "SCHEDULED" else exam["status"]
+            status_label = self.STATUSES.get(status, status or "—")
             subj_name = exam.get("subject_name") or subj_lookup.get(exam.get("subject_id"), "-")
 
             if query and query not in title:
                 continue
-            if sel_status != "Tất cả trạng thái" and status != sel_status:
+            if sel_status != "Tất cả trạng thái" and status_label != sel_status:
                 continue
 
-            start_t = str(exam.get("start_time", "") or "")[:16]
-            end_t = str(exam.get("end_time", "") or "")[:16]
+            start_t = (exam.get("opens_at") or exam.get("start_time") or "")[:16]
+            end_t = (exam.get("closes_at") or exam.get("end_time") or "")[:16]
 
             self.tree.insert(
                 "",
@@ -1051,13 +1070,16 @@ class ExamCreatorPanel(ctk.CTkFrame):
                     subj_name,
                     f"{exam.get('duration_minutes', 30)} ph",
                     exam.get("total_questions", 0),
-                    status,
+                    status_label,
                     start_t or "-",
                     end_t or "-"
                 )
             )
             count += 1
 
+        if selection and self.tree.exists(selection[0]):
+            self.tree.selection_set(selection[0])
+        self.tree.yview_moveto(first_visible)
         self.status_label.configure(text=f"Hiển thị {count}/{len(self.exams_cache)} đề thi")
 
     def _get_selected_exam(self) -> Optional[Dict[str, Any]]:
@@ -1115,14 +1137,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
         if not confirm:
             return
 
-        def worker():
-            try:
-                resp = self.connection.send_request("START_EXAM", data={"exam_id": exam["id"]}, token=self.token)
-                self.after(0, lambda: self._on_action_result(resp, "Đã bắt đầu kỳ thi thành công!"))
-            except Exception as e:
-                self.after(0, lambda: show_error("Lỗi", str(e), parent=self))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("START_EXAM", {"exam_id": exam["id"]},
+                            lambda response: self._on_action_result(response, "Đã bắt đầu kỳ thi thành công!"))
 
     def _end_selected_exam(self):
         exam = self._get_selected_exam()
@@ -1142,14 +1158,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
         if not confirm:
             return
 
-        def worker():
-            try:
-                resp = self.connection.send_request("END_EXAM", data={"exam_id": exam["id"]}, token=self.token)
-                self.after(0, lambda: self._on_action_result(resp, "Đã kết thúc kỳ thi!"))
-            except Exception as e:
-                self.after(0, lambda: show_error("Lỗi", str(e), parent=self))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("END_EXAM", {"exam_id": exam["id"]},
+                            lambda response: self._on_action_result(response, "Đã kết thúc kỳ thi!"))
 
     def _delete_selected_exam(self):
         exam = self._get_selected_exam()
@@ -1165,14 +1175,8 @@ class ExamCreatorPanel(ctk.CTkFrame):
         if not confirm:
             return
 
-        def worker():
-            try:
-                resp = self.connection.send_request("DELETE_EXAM", data={"exam_id": exam["id"]}, token=self.token)
-                self.after(0, lambda: self._on_action_result(resp, "Đã xóa đề thi thành công!"))
-            except Exception as e:
-                self.after(0, lambda: show_error("Lỗi", str(e), parent=self))
-
-        threading.Thread(target=worker, daemon=True).start()
+        self.worker.request("DELETE_EXAM", {"exam_id": exam["id"]},
+                            lambda response: self._on_action_result(response, "Đã xóa đề thi thành công!"))
 
     def _on_action_result(self, resp, success_msg: str):
         if resp and resp.get("status") == "SUCCESS":
@@ -1180,3 +1184,9 @@ class ExamCreatorPanel(ctk.CTkFrame):
             self.refresh_data()
         else:
             show_error("Thất bại", resp.get("message", "Thao tác không thành công!"), parent=self)
+
+    def destroy(self):
+        self.after_cancel(self.poll_job)
+        self.after_cancel(self.refresh_job)
+        self.worker.stop()
+        super().destroy()

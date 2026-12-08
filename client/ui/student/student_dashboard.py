@@ -3,6 +3,7 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.ui.dashboard_layout import build_dashboard, select_section
+from client.ui.support_reports import SupportReportsPanel
 from client.ui.student.my_classrooms import MyClassroomsPanel
 from client.ui.utils import ask_yes_no, show_error
 from client.ui.student.camera_check_dialog import CameraCheckDialog
@@ -48,6 +49,7 @@ class StudentDashboard(ctk.CTkFrame):
             ("exams", "▤", "Bài thi có sẵn"),
             ("history", "◷", "Lịch sử bài thi"),
             ("password", "◇", "Đổi mật khẩu"),
+            ("support", "◇", "Báo cáo sự cố"),
         )
         self.sidebar, self.content_container, self.menu_buttons = build_dashboard(
             self, "Sinh viên", self.user_info, sections, self._show_panel, self._handle_logout,
@@ -79,6 +81,7 @@ class StudentDashboard(ctk.CTkFrame):
                 self.content_container,
                 connection=self.connection,
                 token=self.token,
+                on_report_issue=self._report_exam_issue,
             )
         elif panel_name == "password":
             self.current_panel = ChangePasswordPanel(
@@ -87,12 +90,19 @@ class StudentDashboard(ctk.CTkFrame):
                 token=self.token,
             )
 
+        elif panel_name == "support":
+            self.current_panel = SupportReportsPanel(self.content_container, self.connection, self.token)
+
         if self.current_panel:
             self.current_panel.grid(row=0, column=0, sticky="nsew")
 
     # ──────────────────────────────────────────────────────────────────────
     # Exam Taking Flow
     # ──────────────────────────────────────────────────────────────────────
+
+    def _report_exam_issue(self, exam_id):
+        self._show_panel("support")
+        self.current_panel.open_new(exam_id)
 
     def _start_exam_taking(self, exam_data: Dict[str, Any]):
         retention_days = exam_data.get("snapshot_retention_days")
