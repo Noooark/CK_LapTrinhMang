@@ -2,13 +2,7 @@
 
 ## Bật tính năng
 
-Cập nhật Server và hai Client cùng đợt. Dừng Server rồi áp dụng [add_camera_evidence.sql](../database/migrations/add_camera_evidence.sql) **một lần**, sau hai migration giám sát trước đó. Dùng thông tin máy chủ, tài khoản và schema trong cấu hình triển khai.
-
-```powershell
-mysql --host=localhost --port=3306 --user=your_user -p --database=quiz_app --execute="SOURCE database/migrations/add_camera_evidence.sql"
-```
-
-Migration thêm chính sách theo đề, sự đồng ý theo lượt thi và bảng `proctoring_snapshots`. Bảng chứa khóa tham chiếu tới sự kiện, mã lưu trữ, kích thước và các mốc thời gian. File luôn là JPEG. Các sự kiện cũ không có ảnh. Điểm và đáp án giữ nguyên.
+Cập nhật Server và hai Client cùng đợt. Bản [quiz_app.sql](../database/quiz_app.sql) đã có chính sách lưu ảnh theo đề, sự đồng ý theo lượt thi và bảng `proctoring_snapshots`. Nếu đã triển khai phiên bản camera trước, làm theo [hướng dẫn nâng cấp](ANTI_CHEAT_PHASE2_CAMERA.md) để bổ sung cảnh báo quay đầu.
 
 ### Server
 
@@ -57,7 +51,7 @@ Script dành cho demo cùng máy, lưu chứng chỉ và ảnh dưới `%LOCALAP
 
 ### Cảnh báo điện thoại
 
-Áp dụng `database/migrations/add_camera_phone_detection.sql` sau migration ảnh, rồi khởi động lại Server và Client. Trên mỗi máy học viên, đặt mô hình YOLOX-S ONNX của OpenCV Zoo trong `models/object_detection_yolox_2022nov.onnx` ở thư mục gốc dự án. Hộp kiểm tra camera hiển thị mô hình đã sẵn sàng hay chưa. Các kiểm tra khuôn mặt và ảnh vẫn chạy nếu thiếu mô hình. [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)
+Trên mỗi máy học viên, đặt mô hình YOLOX-S ONNX của OpenCV Zoo trong `models/object_detection_yolox_2022nov.onnx` ở thư mục gốc dự án. Có thể dùng `QUIZ_PHONE_MODEL` để chọn đường dẫn khác. Hộp kiểm tra camera hiển thị mô hình đã sẵn sàng hay chưa. Các kiểm tra khuôn mặt và ảnh vẫn chạy nếu thiếu mô hình. [OpenCV Zoo YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox)
 
 ```powershell
 New-Item -ItemType Directory -Force models | Out-Null
@@ -71,13 +65,13 @@ Move-Item "$model.download" $model -Force
 
 Ở màn hình xem trước, đưa điện thoại vào vùng nhìn của camera để kiểm tra dòng **Đã thấy điện thoại trong khung hình xem trước**. Client chỉ tạo cảnh báo và gửi ảnh khi đã vào lượt thi.
 
-Nếu lượt phân tích đầu chưa thấy điện thoại, Client thử cân góc theo các cạnh nổi bật rồi kiểm tra bốn hướng xoay và ảnh phản chiếu. Ảnh bằng chứng vẫn lấy từ khung hình webcam gốc của cảnh báo. Điện thoại chỉ lộ cạnh mỏng hoặc bị che nhiều vẫn có thể bị bỏ sót.
+Client quét nhanh toàn ảnh, sau đó luân phiên kiểm tra vùng chuyển động, mép ảnh, các góc xoay, ảnh phản chiếu và ảnh chi tiết. Khi thấy điện thoại, Client ưu tiên kiểm tra lại vùng đó. Ảnh bằng chứng lấy từ khung hình camera gốc tại thời điểm xác nhận.
 
-Khi mô hình phát hiện điện thoại qua nhiều khung hình trong ít nhất 2 giây, Client ghi một sự kiện `CAMERA_PHONE_DETECTED` và cảnh báo học viên. Mô hình chấp nhận khoảng bỏ sót ngắn giữa hai lần phát hiện, tối đa 1,5 giây. Với đề yêu cầu lưu ảnh, Client gửi một ảnh của khung hình phát hiện qua luồng ảnh bên dưới. Giữ điện thoại trong khung hình chỉ tạo một cảnh báo cho mỗi đợt. Sau khi không thấy điện thoại ổn định trong ít nhất 1 giây, đợt tiếp theo có thể tạo cảnh báo mới. Giáo viên có thể bấm 👁 để xem ảnh đã lưu.
+Client gửi `CAMERA_PHONE_DETECTED` khi phát hiện liên tục trên nhiều khung hình trong ít nhất 0,2 giây. Một khung âm tính hoặc khoảng cách giữa hai mẫu trên 1,5 giây làm tính lại thời gian xác nhận. Sau cảnh báo, cần nhiều khung âm tính trong khoảng ít nhất 0,6 giây để bắt đầu đợt mới. Nếu đề yêu cầu lưu ảnh, giáo viên có thể bấm 👁 để xem ảnh đã lưu.
 
 Mô hình phát hiện điện thoại nhìn thấy trong vùng camera. Khả năng xác nhận hành vi bấm chụp, hướng điện thoại hoặc thiết bị ngoài góc quay nằm ngoài phạm vi của cảnh báo này.
 
-Camera worker chỉ giữ mẫu mới nhất của điều kiện quan sát. Khi cảnh báo vượt ngưỡng, Client lấy tối đa một mẫu mới trong vòng 2 giây. Worker mạng nén JPEG ở chất lượng 75 rồi giảm xuống 55 hoặc 35 nếu cần. Kích thước tối đa là 640 × 480 và 200 KiB sau nén. Client lưu sự kiện bằng `REPORT_EXAM_EVENT` trước, rồi mới gửi ảnh. Mỗi lượt giữ tối đa bốn ảnh đang chờ hoặc đang gửi. Ảnh chờ quá 30 giây sẽ được bỏ qua. Nếu mất mạng, không có frame hoặc ảnh không đạt giới hạn, lịch sử sự kiện vẫn giữ lại. Upload thử lại tối đa một lần với UUID cũ.
+Client giữ mẫu khuôn mặt mới nhất và tối đa 16 kết quả điện thoại chờ giao diện xử lý. Khi cảnh báo vượt ngưỡng, Client lấy tối đa một mẫu mới trong vòng 2 giây. Worker mạng nén JPEG ở chất lượng 75 rồi giảm xuống 55 hoặc 35 nếu cần. Kích thước tối đa là 640 × 480 và 200 KiB sau nén. Client lưu sự kiện bằng `REPORT_EXAM_EVENT` trước, rồi mới gửi ảnh. Mỗi lượt giữ tối đa bốn ảnh đang chờ hoặc đang gửi. Ảnh chờ quá 30 giây sẽ được bỏ qua. Nếu mất mạng, không có frame hoặc ảnh không đạt giới hạn, lịch sử sự kiện vẫn giữ lại. Upload thử lại tối đa một lần với UUID cũ.
 
 - `UPLOAD_EXAM_SNAPSHOT` dành cho STUDENT sở hữu lượt thi, có đồng ý và sự kiện camera phù hợp. Server kiểm tra Base64, định dạng và kích thước JPEG, sau đó chuẩn hóa ảnh để bỏ metadata gắn trong file. Server giới hạn một ảnh cho mỗi sự kiện.
 - `GET_EXAM_SNAPSHOT` chỉ dành cho giáo viên phụ trách đề hoặc ADMIN. Server tra quyền qua sự kiện và lượt thi. Dashboard chỉ lấy JPEG khi bấm 👁. Lịch sử chỉ trả `has_snapshot` và metadata.

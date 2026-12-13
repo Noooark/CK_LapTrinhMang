@@ -40,14 +40,20 @@ class TCPTests(unittest.TestCase):
         print(f"Isolated test schema: {schema}", flush=True)
         DatabaseConnection._config = config
         root = Path(__file__).resolve().parents[1]
-        original = (root / "database/schema.sql").read_text(encoding="utf-8")
-        tables = original[original.index("CREATE TABLE"):original.index("-- DỮ LIỆU MẪU")]
-        migration = (root / "database/migrations/add_proctoring.sql").read_text(encoding="utf-8")
+        # The current schema includes proctoring, evidence and camera event types.
+        schema_file = root / "database/quiz_app.sql"
+        migrations = [root / "database/migrations" / f"add_{name}.sql" for name in (
+            "class_management", "classroom_access", "classroom_exams", "exam_publications",
+            "admin_support", "server_journal", "camera_head_turn",
+        )]
         cls.password = secrets.token_hex(12)
         password_hash = bcrypt.hashpw(cls.password.encode(), bcrypt.gensalt(rounds=4)).decode()
         with DatabaseConnection() as conn, conn.cursor() as cur:
-            for sql in tables.split(";")[:-1]:
-                cur.execute(sql)
+            for script in [schema_file, *migrations]:
+                for sql in script.read_text(encoding="utf-8").split(";")[:-1]:
+                    cur.execute(sql)
+            for table in ("users", "subjects", "questions"):
+                cur.execute(f"ALTER TABLE {table} AUTO_INCREMENT = 1")
             for name, role in [("teacher_a", "TEACHER"), ("teacher_b", "TEACHER"),
                                ("student_a", "STUDENT"), ("student_b", "STUDENT"),
                                ("student_c", "STUDENT")]:
@@ -58,19 +64,6 @@ class TCPTests(unittest.TestCase):
                 "INSERT INTO questions (subject_id, content, option_a, option_b, option_c, option_d, correct_answer) "
                 "VALUES (1, 'Question', 'A', 'B', 'C', 'D', 'A')"
             )
-            for sql in migration.split(";")[:-1]:
-                cur.execute(sql)
-            camera_migration = (root / "database/migrations/add_camera_proctoring.sql").read_text(encoding="utf-8")
-            for sql in camera_migration.split(";")[:-1]:
-                cur.execute(sql)
-            evidence_migration = (root / "database/migrations/add_camera_evidence.sql").read_text(encoding="utf-8")
-            for sql in evidence_migration.split(";")[:-1]:
-                cur.execute(sql)
-            phone_migration = (root / "database/migrations/add_camera_phone_detection.sql").read_text(encoding="utf-8")
-            for sql in phone_migration.split(";")[:-1]:
-                cur.execute(sql)
-            for sql in migration.split(";")[:-1]:
-                cur.execute(sql)
 
         tls_context = tls_context_from_env()
         directory = tempfile.TemporaryDirectory()
@@ -149,6 +142,69 @@ class TCPTests(unittest.TestCase):
                                       answers={"1": "A"}))
         self.assertEqual(result["score"], 10)
 
+    def test_history_is_paged_per_attempt(self):
+        _, teacher = self.client("teacher_a")
+        exam = self.new_exam(teacher)
+        attempts = []
+        for username in ("student_a", "student_b"):
+            _, student = self.client(username)
+            attempts.append(self.success(student("START_EXAM_ATTEMPT", exam_id=exam))["attempt_id"])
+        first, second = attempts
+        with DatabaseConnection() as conn, conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO proctoring_events (attempt_id, event_id, event_type, severity) "
+                "VALUES (%s, %s, 'FOCUS_LOST', 'WARNING')",
+                [(attempt_id, str(uuid4())) for attempt_id in [second] + [first] * 101],
+            )
+
+        def history(attempt_id, before_id=None):
+            return self.success(teacher("GET_EXAM_EVENTS", exam_id=exam, attempt_id=attempt_id,
+                                        before_id=before_id))
+
+        page = history(first)
+        self.assertEqual(len(page["events"]), 100)
+        self.assertTrue(all(row["attempt_id"] == first for row in page["events"]))
+        self.assertEqual(page["next_before_id"], page["events"][-1]["id"])
+        older = history(first, page["next_before_id"])
+        self.assertEqual([row["username"] for row in older["events"]], ["student_a"])
+        self.assertIsNone(older["next_before_id"])
+        other = history(second)
+        self.assertEqual([row["username"] for row in other["events"]], ["student_b"])
+        self.assertIsNone(other["next_before_id"])
+        self.assertEqual(teacher("GET_EXAM_EVENTS", exam_id=exam, attempt_id=False)["status"], "ERROR")
+        another_exam = self.new_exam(teacher)
+        empty = self.success(teacher("GET_EXAM_EVENTS", exam_id=another_exam, attempt_id=first))
+        self.assertEqual(empty["events"], [])
+
+    def test_camera_with_legacy_event_enum(self):
+        _, teacher = self.client("teacher_a")
+        _, student = self.client("student_a")
+        exam = self.new_exam(teacher, camera_required=True)
+        with patch("server.dao.proctoring_dao.ProctoringDAO.supports_head_turn", return_value=False):
+            attempt = self.success(student("START_EXAM_ATTEMPT", exam_id=exam, camera_ready=True))
+            self.assertNotIn("head_turn_confirmation_seconds", attempt["camera_thresholds"])
+            self.assertEqual(attempt["camera_thresholds"]["phone_confirmation_seconds"], .2)
+            result = student("REPORT_EXAM_EVENT", attempt_id=attempt["attempt_id"], event_id=str(uuid4()),
+                             event_type="CAMERA_HEAD_TURNED", duration_seconds=4)
+            self.assertEqual(result["status"], "ERROR")
+
+    def test_independent_camera_alerts(self):
+        _, teacher = self.client("teacher_a")
+        _, student = self.client("student_a")
+        exam = self.new_exam(teacher, camera_required=True)
+        attempt = self.success(student("START_EXAM_ATTEMPT", exam_id=exam, camera_ready=True))
+        self.assertGreater(attempt["remaining_seconds"], 590)
+        limits = attempt["camera_thresholds"]
+        self.assertEqual(limits["phone_confirmation_seconds"], .2)
+        self.assertEqual(limits["head_turn_confirmation_seconds"], 4)
+        for kind, minimum in [("CAMERA_PHONE_DETECTED", .2), ("CAMERA_HEAD_TURNED", 4)]:
+            event = dict(attempt_id=attempt["attempt_id"], event_id=str(uuid4()), event_type=kind)
+            for invalid in (None, minimum - .01):
+                self.assertEqual(student("REPORT_EXAM_EVENT", **event, duration_seconds=invalid)["status"], "ERROR")
+            self.success(student("REPORT_EXAM_EVENT", **event, duration_seconds=minimum))
+        status = self.success(teacher("GET_MONITORING_STATUS", exam_id=exam))[0]
+        self.assertEqual((status["camera_status"], status["event_count"]), ("CAMERA_RECOVERED", 2))
+
     def test_snapshot_round_trip_roles_retries_and_expiry(self):
         if not self.snapshots:
             self.skipTest("requires QUIZ_TLS_CERT, QUIZ_TLS_KEY and QUIZ_TLS_CA")
@@ -171,8 +227,8 @@ class TCPTests(unittest.TestCase):
         attempt_id = self.success(student("START_EXAM_ATTEMPT", **settings, snapshot_consent=True))["attempt_id"]
         event_uuid = str(uuid4())
         event = {"attempt_id": attempt_id, "event_id": event_uuid,
-                 "event_type": "CAMERA_PHONE_DETECTED", "duration_seconds": 2.1}
-        self.assertEqual(student("REPORT_EXAM_EVENT", **{**event, "duration_seconds": 1.9})["status"], "ERROR")
+                 "event_type": "CAMERA_HEAD_TURNED", "duration_seconds": 4.1}
+        self.assertEqual(student("REPORT_EXAM_EVENT", **{**event, "duration_seconds": 3.9})["status"], "ERROR")
         self.success(student("REPORT_EXAM_EVENT", **event))
         row = self.success(teacher("GET_EXAM_EVENTS", exam_id=exam_id))["events"][0]
         self.assertFalse(row["has_snapshot"])

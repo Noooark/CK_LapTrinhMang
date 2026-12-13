@@ -21,6 +21,7 @@ EVENT_LABELS = {
     "CAMERA_NO_FACE": "Không thấy khuôn mặt",
     "CAMERA_MULTIPLE_FACES": "Nhiều khuôn mặt",
     "CAMERA_PHONE_DETECTED": "Phát hiện điện thoại",
+    "CAMERA_HEAD_TURNED": "Nghiêng hoặc quay đầu sang bên kéo dài",
     "CAMERA_DISCONNECTED": "Camera mất tín hiệu / đã tắt",
     "CAMERA_OBSTRUCTED": "Hình ảnh khó quan sát",
     "CAMERA_RECOVERED": "Camera hoạt động",
@@ -35,6 +36,8 @@ class MonitoringPanel(ctk.CTkFrame):
         self.worker = RequestWorker(connection, token)
         self.exams = {}
         self.exam_id = None
+        self.attempt_id = None
+        self.manual_selection = False
         self.before_id = None
         self.next_before_id = None
         self.latest_seen = {}
@@ -58,14 +61,19 @@ class MonitoringPanel(ctk.CTkFrame):
         self.notice = ctk.CTkLabel(self, text="", text_color=WARNING_COLOR,
                                    font=(FONT, 15, "bold"), anchor="w")
         self.notice.pack(fill="x", padx=14)
-        self.status = self._tree("Lượt thi", ("Sinh viên", "Bắt đầu", "Trạng thái", "Camera", "Heartbeat cuối",
+        ctk.CTkLabel(self, text="Lượt thi", font=(FONT, 13, "bold")).pack(anchor="w", padx=20)
+        self.status = self._tree(self, ("Sinh viên", "Bắt đầu", "Trạng thái", "Camera", "Heartbeat cuối",
                                   "Số cảnh báo", "Cảnh báo gần nhất", "Thời điểm"))
-        self.history = self._tree("Lịch sử cảnh báo", ("Thời gian", "Sinh viên", "Sự kiện", "Thời lượng", "Trạng thái"))
+        self.status.bind("<<TreeviewSelect>>", self._select_attempt)
+        self.history_panel = ctk.CTkFrame(self, fg_color="transparent")
+        self.history_title = ctk.CTkLabel(self.history_panel, text="", font=(FONT, 13, "bold"))
+        self.history_title.pack(anchor="w", padx=20)
+        self.history = self._tree(self.history_panel, ("Thời gian", "Sinh viên", "Sự kiện", "Thời lượng", "Trạng thái"))
         self.history.bind("<ButtonRelease-1>", self._open_history_status, add="+")
-        self.snapshot_hint = ctk.CTkLabel(self, text="", anchor="w", font=(FONT, 12))
+        self.snapshot_hint = ctk.CTkLabel(self.history_panel, text="", anchor="w", font=(FONT, 12))
         self.snapshot_hint.pack(fill="x", padx=14)
 
-        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions = ctk.CTkFrame(self.history_panel, fg_color="transparent")
         actions.pack(fill="x", padx=14, pady=(4, 12))
         self.review = ctk.CTkButton(actions, text="Đánh dấu đã xem", command=self._acknowledge)
         self.review.pack(side="left")
@@ -78,20 +86,19 @@ class MonitoringPanel(ctk.CTkFrame):
         self._load_exams()
         self.poll_job = self.after(100, self._poll)
 
-    def _tree(self, title, headings):
-        ctk.CTkLabel(self, text=title, font=(FONT, 13, "bold")).pack(anchor="w", padx=20)
-        frame = ctk.CTkFrame(self)
+    def _tree(self, parent, headings):
+        frame = ctk.CTkFrame(parent)
         frame.pack(fill="both", expand=True, padx=14, pady=5)
         style = ttk.Style(self)
         style_treeview(style)
         style.configure("Monitoring.Treeview", font=(FONT, 10),
                         rowheight=round(self._apply_widget_scaling(27)))
         style.configure("Monitoring.Treeview.Heading", font=(FONT, 10, "bold"))
-        tree = ttk.Treeview(frame, columns=headings, show="headings", selectmode="browse", height=7,
+        tree = ttk.Treeview(frame, columns=headings, show="headings", selectmode="browse", height=4,
                             style="Monitoring.Treeview")
         for heading in headings:
             tree.heading(heading, text=heading)
-            tree.column(heading, width=115, minwidth=70, anchor="center")
+            tree.column(heading, width=215 if heading == "Sự kiện" else 110, minwidth=70, anchor="center")
         frame.grid_rowconfigure(0, weight=1)
         frame.grid_columnconfigure(0, weight=1)
         vertical = ttk.Scrollbar(frame, command=tree.yview)
@@ -122,9 +129,34 @@ class MonitoringPanel(ctk.CTkFrame):
 
     def _select_exam(self, label):
         self.exam_id = self.exams.get(label)
-        self.notice.configure(text="")
         self._replace(self.status, [])
+        self._set_attempt(None)
+
+    def _select_attempt(self, _event):
+        selected = self.status.selection()
+        if selected and int(selected[0]) != self.attempt_id:
+            self._set_attempt(int(selected[0]), manual=True)
+
+    def _set_attempt(self, attempt_id, *, manual=False):
+        self.attempt_id = attempt_id
+        self.manual_selection = manual
+        self._close_snapshot()
         self._show_page(None)
+        self.notice.configure(text="")
+        if attempt_id is None:
+            self.history_panel.pack_forget()
+            selected = self.status.selection()
+            if selected:
+                self.status.selection_remove(*selected)
+            return
+        key = str(attempt_id)
+        if self.status.selection() != (key,):
+            self.status.selection_set(key)
+        self.status.focus(key)
+        self.status.see(key)
+        name = self.status.set(key, "Sinh viên")
+        self.history_title.configure(text=f"Lịch sử cảnh báo · {name}")
+        self.history_panel.pack(fill="both", expand=True)
 
     def _show_page(self, before_id):
         self.generation += 1
@@ -147,24 +179,31 @@ class MonitoringPanel(ctk.CTkFrame):
             generation = self.generation
             query = {"exam_id": self.exam_id}
             self.worker.request("GET_MONITORING_STATUS", query, lambda r: self._on_status(generation, r))
-            self.worker.request("GET_EXAM_EVENTS", {**query, "before_id": self.before_id},
-                                lambda r: self._on_history(generation, r))
         self.poll_job = self.after(100, self._poll)
 
+    @staticmethod
+    def _attempt_priority(row):
+        # Preserve the server's username order within each group.
+        if row["status"] == "SUBMITTED" or row["expired"]:
+            return 2
+        return 1 if row["status"] == "INTERRUPTED" else 0
+
     def _on_status(self, generation, response):
+        self.pending = False
         if generation != self.generation:
             return
+        self.next_poll = monotonic() + self.POLL_SECONDS
         if response["status"] != "SUCCESS":
             self.notice.configure(text=response["message"])
             return
         rows = []
-        for row in response["data"]:
+        for row in sorted(response["data"], key=self._attempt_priority):
             if row["status"] == "SUBMITTED":
                 status = "Đã nộp"
             elif row["expired"]:
                 status = "Hết hạn"
             else:
-                status = "Mất liên lạc" if row["status"] == "INTERRUPTED" else "Đang kết nối"
+                status = "Mất liên lạc" if row["status"] == "INTERRUPTED" else "Đang thi"
             camera = EVENT_LABELS.get(row.get("camera_status"), "Không yêu cầu camera")
             if row.get("camera_status") and (row["status"] == "SUBMITTED" or row["expired"]):
                 camera = "Đã dừng"
@@ -175,19 +214,42 @@ class MonitoringPanel(ctk.CTkFrame):
                                      EVENT_LABELS.get(row["latest_event"], "—"), self._time(row["latest_at"])), ""))
         self._replace(self.status, rows)
 
+        if not rows:
+            if self.attempt_id is not None:
+                self._set_attempt(None)
+            self.notice.configure(text="Chưa có sinh viên tham gia kỳ thi.")
+            self.next_poll = monotonic() + self.POLL_SECONDS
+            return
+
+        # Follow the first live attempt until the teacher chooses a student.
+        if not self.manual_selection or not self.status.exists(str(self.attempt_id)):
+            first_id = rows[0][0]
+            if self.attempt_id != first_id:
+                self._set_attempt(first_id)
+
+        self.pending = True
+        generation = self.generation
+        query = {"exam_id": self.exam_id, "attempt_id": self.attempt_id, "before_id": self.before_id}
+        self.worker.request("GET_EXAM_EVENTS", query, lambda r: self._on_history(generation, r))
+
     def _on_history(self, generation, response):
         self.pending = False
         self.next_poll = monotonic() + self.POLL_SECONDS
-        if generation != self.generation:
+        if generation != self.generation or self.attempt_id is None:
             self.next_poll = 0
             return
         if response["status"] != "SUCCESS":
             self.notice.configure(text=response["message"])
             return
         data = response["data"]
-        rows = data["events"]
+        # Older servers can return an exam-wide page without attempt IDs.
+        name = self.status.set(str(self.attempt_id), "Sinh viên")
+        rows = [row for row in data["events"] if row["username"] == name
+                and row.get("attempt_id", self.attempt_id) == self.attempt_id]
         self.snapshot_rows = {str(row["id"]) for row in rows if row.get("has_snapshot")}
-        if data.get("snapshot_access") is False:
+        if not rows and data["next_before_id"] is None:
+            hint = f"{name} chưa có cảnh báo."
+        elif data.get("snapshot_access") is False:
             hint = "Xem ảnh bằng chứng cần kết nối TLS và thư mục lưu ảnh được cấu hình trên Server."
         else:
             hint = "Bấm 👁 trên dòng cảnh báo camera để xem ảnh của sự kiện đó."
@@ -195,12 +257,13 @@ class MonitoringPanel(ctk.CTkFrame):
         self.next_before_id = data["next_before_id"]
         self.older.configure(state="normal" if self.next_before_id is not None else "disabled")
         if self.before_id is None:
+            key = (self.exam_id, self.attempt_id)
             latest = next((row["id"] for row in rows if row.get("severity") != "INFO"),
-                          self.latest_seen.get(self.exam_id, 0))
-            previous = self.latest_seen.get(self.exam_id, latest)
+                          self.latest_seen.get(key, 0))
+            previous = self.latest_seen.get(key, latest)
             if latest > previous:
-                self.notice.configure(text="Có cảnh báo mới trong lịch sử giám sát.")
-            self.latest_seen[self.exam_id] = latest
+                self.notice.configure(text=f"{name} có cảnh báo mới.")
+            self.latest_seen[key] = latest
         self._replace(self.history, [
             (row["id"], (self._time(row["created_at"]), row["username"], self._event_label(row),
                          "—" if row["duration_seconds"] is None else f"{row['duration_seconds']:.1f} s",
@@ -306,11 +369,15 @@ class MonitoringPanel(ctk.CTkFrame):
         selected = self.history.selection()
         if selected and not self.reviewing:
             self.reviewing = True
+            generation = self.generation
             self.worker.request("ACKNOWLEDGE_EXAM_EVENT",
-                                {"exam_id": self.exam_id, "id": int(selected[0])}, self._on_acknowledged)
+                                {"exam_id": self.exam_id, "id": int(selected[0])},
+                                lambda response: self._on_acknowledged(generation, response))
 
-    def _on_acknowledged(self, response):
+    def _on_acknowledged(self, generation, response):
         self.reviewing = False
+        if generation != self.generation:
+            return
         self.notice.configure(text=response["message"])
         self.next_poll = 0
 
