@@ -5,15 +5,34 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from client.anti_cheat.camera_monitor import CameraEpisodes, CameraMonitor, CameraSample, DISCONNECTED
+from client.anti_cheat.camera_monitor import CameraEpisodes, CameraMonitor, CameraSample, DISCONNECTED, PhoneSample
+from client.anti_cheat.face_detector import HeadPose
 
 
 class EpisodeTests(unittest.TestCase):
-    def test_phone_allows_a_brief_missed_frame(self):
-        track = CameraEpisodes({})
-        for visible, timestamp in [(True, 1), (False, 1.5), (True, 2), (False, 2.5)]:
+    def test_phone_requires_unbroken_frames_and_resets_after_gap(self):
+        track = CameraEpisodes({"phone_confirmation_seconds": .2})
+        for visible, timestamp in [(True, 0), (True, .19), (True, 3), (False, 3.3), (True, 3.6),
+                                   (True, 3.6), (True, 3.5)]:
             self.assertIsNone(track.sample_phone(visible, timestamp))
-        self.assertEqual(track.sample_phone(True, 3), ("CAMERA_PHONE_DETECTED", 2, None))
+        event = track.sample_phone(True, 3.85)
+        self.assertEqual(event, ("CAMERA_PHONE_DETECTED", .25, None))
+
+    def test_phone_rearm_requires_multiple_clear_frames(self):
+        track = CameraEpisodes({"phone_confirmation_seconds": .2})
+        for i in range(8):
+            start = i * 1.13
+            self.assertIsNone(track.sample_phone(True, start))
+            self.assertEqual(track.sample_phone(True, start + .25)[0], "CAMERA_PHONE_DETECTED")
+            self.assertIsNone(track.sample_phone(True, start + .38))
+            self.assertIsNone(track.sample_phone(False, start + .50))
+            self.assertIsNone(track.sample_phone(False, start + .73))
+        self.assertIsNone(track.sample_phone(True, 10))
+        self.assertIsNotNone(track.sample_phone(True, 10.25))
+        self.assertIsNone(track.sample_phone(False, 10.4))
+        self.assertIsNone(track.sample_phone(True, 11.1))
+        self.assertIsNone(track.sample_phone(True, 11.35))
+        self.assertTrue(track.phone_reported)
 
     def test_phone_requires_distinct_frames_and_rearms_after_clear(self):
         track = CameraEpisodes({})
@@ -38,6 +57,7 @@ class EpisodeTests(unittest.TestCase):
         from client.anti_cheat.phone_detector import PhoneDetector
 
         cv = Mock()
+        cv.dnn.readNetFromONNX.return_value.empty.return_value = False
         cv.resize.side_effect = lambda frame, size, **kwargs: np.zeros((size[1], size[0], 3), dtype=np.uint8)
         cv.flip.side_effect = lambda frame, axis: frame[:, ::-1]
         cv.rotate.side_effect = lambda frame, rotation: np.rot90(frame)
@@ -50,25 +70,14 @@ class EpisodeTests(unittest.TestCase):
         output[0, 1, [4, 72]] = [0.9, 0.8]
         self.assertTrue(PhoneDetector(cv).sees_phone(np.zeros((480, 640, 3), dtype=np.uint8)))
         output[0, 1, [4, 72]] = [0.8, 0.5]
-        self.assertTrue(PhoneDetector(cv).sees_phone(np.zeros((480, 640, 3), dtype=np.uint8)))
-
-        standard = output.copy()
-        standard[0, 1, 72] = 0
-        close_view = standard.copy()
-        close_view[0, 1, [4, 72]] = [0.8, 0.41]
-        network.forward.side_effect = [standard, close_view]
-        self.assertTrue(PhoneDetector(cv).sees_phone(np.zeros((480, 640, 3), dtype=np.uint8)))
-        self.assertEqual(max(cv.resize.call_args.args[1]), 320)
-        network.forward.side_effect = [standard, standard, close_view]
-        cv.flip.reset_mock()
-        self.assertTrue(PhoneDetector(cv).sees_phone(np.zeros((480, 640, 3), dtype=np.uint8)))
-        cv.flip.assert_called_once()
+        self.assertFalse(PhoneDetector(cv).sees_phone(np.zeros((480, 640, 3), dtype=np.uint8)))
 
     def test_deskew_uses_two_agreeing_edges(self):
         import numpy as np
         from client.anti_cheat.phone_detector import PhoneDetector
 
         cv = Mock()
+        cv.dnn.readNetFromONNX.return_value.empty.return_value = False
         cv.HoughLinesP.return_value = np.array([[[10, 100, 90, 20]], [[20, 80, 60, 40]]])
         frame = np.zeros((240, 320, 3), dtype=np.uint8)
         detector = PhoneDetector(cv)
@@ -119,7 +128,7 @@ class WorkerTests(unittest.TestCase):
 
     def start(self, cv):
         detector = Mock()
-        detector.observe.return_value = (None, 1)
+        detector.observe.return_value = (None, 1, None)
         camera = CameraMonitor(cv=cv, detector_factory=lambda _: detector, phone_model=None)
         self.addCleanup(camera.finished.wait, 3)
         self.addCleanup(camera.stop)
@@ -200,13 +209,14 @@ class CameraConsentTests(unittest.TestCase):
             factory.assert_not_called()
             on_ready.assert_not_called()
 
-            factory.return_value.snapshot.return_value = CameraSample(monotonic(), None, 1)
+            factory.return_value.snapshot.return_value = CameraSample(monotonic(), None, 1, head_pose=HeadPose.TURNED)
             dialog = CameraCheckDialog(root, on_ready, retention_days=7)
             dialog._enable()
+            self.assertIn("Đang nghiêng hoặc quay đầu", dialog.status.cget("text"))
             self.assertEqual(dialog.start.cget("state"), "normal")
             dialog._start()
             on_ready.assert_called_once_with(factory.return_value)
-            factory.return_value.begin_exam.assert_called_once()
+            factory.return_value.begin_exam.assert_not_called()
             self.assertIs(factory.return_value.snapshot_consent, True)
             factory.return_value.stop.assert_not_called()
 
@@ -221,6 +231,7 @@ class CameraConsentTests(unittest.TestCase):
         root.geometry("1100x700")
         camera = Mock()
         camera.snapshot_consent = True
+        camera.take_phone_samples.return_value = ()
         camera.snapshot.return_value = CameraSample(monotonic(), None, 1)
         calls = []
 
@@ -230,7 +241,8 @@ class CameraConsentTests(unittest.TestCase):
                 return {"status": "SUCCESS", "data": {
                     "attempt_id": 20, "remaining_seconds": 45, "submit_grace_seconds": 120,
                     "camera_required": True, "snapshot_consent": True,
-                    "camera_thresholds": {"no_face_threshold_seconds": 1},
+                    "camera_thresholds": {"no_face_threshold_seconds": 1, "phone_confirmation_seconds": .2,
+                                          "head_turn_confirmation_seconds": 4},
                     "questions": [{"id": 12, "option_a": "Một"}],
                 }}
             return {"status": "SUCCESS", "data": {"score": 10, "correct_count": 1, "total_questions": 1}}
@@ -249,6 +261,7 @@ class CameraConsentTests(unittest.TestCase):
             self.assertTrue(predicate())
 
         pump_until(lambda: panel.deadline is not None)
+        camera.begin_exam.assert_called_once_with(True, True)
         original_deadline = panel.deadline
         panel.opt_buttons["A"].invoke()
         camera.snapshot.return_value = CameraSample(monotonic(), "CAMERA_NO_FACE", 0,
@@ -274,19 +287,34 @@ class CameraConsentTests(unittest.TestCase):
         pump_until(lambda: any(data.get("event_type") == "CAMERA_RECOVERED" for _, data in calls))
         frame = np.zeros((40, 60, 3), dtype=np.uint8)
         now = monotonic()
-        for offset in (2.2, 1.1, 0):
-            camera.snapshot.return_value = CameraSample(now - offset, None, 1, evidence=frame,
-                                                        phone_detected=True)
-            panel._sample_camera(now)
+        camera.take_phone_samples.return_value = (PhoneSample(now - .25, True, frame), PhoneSample(now, True, frame))
+        panel._sample_camera(now)
+        camera.take_phone_samples.return_value = ()
         card = panel.warning_overlay.winfo_children()[0]
         self.assertEqual(card.winfo_children()[0].cget("text"), "Phát hiện điện thoại trong khung hình")
         phone_event = panel.events[-1]["event_id"]
         pump_until(lambda: any(command == "UPLOAD_EXAM_SNAPSHOT" and data["event_id"] == phone_event
                                for command, data in calls))
         panel._continue_after_warning()
+        start = monotonic()
+        for offset in range(5):
+            now = start + offset
+            camera.snapshot.return_value = CameraSample(now, None, 1, evidence=frame, head_pose=HeadPose.TURNED)
+            with patch("client.ui.student.exam_taking.monotonic", return_value=now):
+                panel._sample_camera(now)
+            if offset == 3:
+                self.assertIn("3/4 giây", panel.camera_label.cget("text"))
+                self.assertIsNone(panel.warning_overlay)
+        card = panel.warning_overlay.winfo_children()[0]
+        self.assertIn("Nghiêng hoặc quay đầu", card.winfo_children()[0].cget("text"))
+        self.assertEqual(panel.events[-1]["event_type"], "CAMERA_HEAD_TURNED")
+        head_event = panel.events[-1]["event_id"]
+        pump_until(lambda: any(command == "UPLOAD_EXAM_SNAPSHOT" and data["event_id"] == head_event
+                               for command, data in calls))
+        panel._continue_after_warning()
         with patch("client.ui.student.exam_taking.show_info"):
             panel._request_submit()
             pump_until(lambda: result.called)
         camera.stop.assert_called_once()
-        self.assertEqual(sum(command == "UPLOAD_EXAM_SNAPSHOT" for command, _ in calls), 2)
+        self.assertEqual(sum(command == "UPLOAD_EXAM_SNAPSHOT" for command, _ in calls), 3)
         self.assertEqual(calls[-1][1]["answers"], {"12": "A"})

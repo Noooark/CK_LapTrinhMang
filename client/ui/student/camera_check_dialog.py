@@ -3,6 +3,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from client.anti_cheat.camera_monitor import CameraMonitor, DISCONNECTED
+from client.anti_cheat.face_detector import HeadPose
 from client.ui.utils import (
     FONT, PRIMARY_COLOR, PRIMARY_HOVER, WARNING_COLOR,
     BG_DARKEST, BG_DARK, BG_ELEVATED, BG_BORDER, BG_HOVER,
@@ -52,7 +53,7 @@ class CameraCheckDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             content,
-            text="Đề thi này yêu cầu bật camera để kiểm tra sự hiện diện trong lúc làm bài.",
+            text="Camera kiểm tra số khuôn mặt, điện thoại và tư thế nghiêng hoặc quay đầu kéo dài.",
             font=(FONT, 12),
             wraplength=480,
             justify="left",
@@ -70,7 +71,7 @@ class CameraCheckDialog(ctk.CTkToplevel):
             notice_card.pack(fill="x", pady=(0, 12))
             ctk.CTkLabel(
                 notice_card,
-                text=f"ℹ️  Hệ thống sẽ lưu ảnh webcam khi có cảnh báo (vắng mặt, nhiều người, điện thoại). "
+                text=f"ℹ️  Hệ thống sẽ lưu ảnh webcam khi có cảnh báo (vắng mặt, nhiều người, ảnh khó quan sát, nghiêng hoặc quay đầu, điện thoại). "
                      f"Ảnh được lưu trữ an toàn trong {retention_days} ngày để giáo viên đối soát.",
                 font=(FONT, 11),
                 wraplength=450,
@@ -195,18 +196,27 @@ class CameraCheckDialog(ctk.CTkToplevel):
 
     def _poll(self):
         sample = self.camera.snapshot()
-        ready = sample.condition is None
+        ready = sample.condition is None and sample.faces == 1
         self.start.configure(state="normal" if ready else "disabled")
-        if sample.preview is not None and sample.timestamp != self.last_preview:
+        if sample.preview is not None and sample.preview_timestamp != self.last_preview:
             image = Image.fromarray(sample.preview)
-            height = round(300 * image.height / image.width)
-            self.preview.configure(image=ctk.CTkImage(image, size=(300, height)), text="")
-            self.last_preview = sample.timestamp
+            scale = min(300 / image.width, 180 / image.height)
+            size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+            self.preview.configure(image=ctk.CTkImage(image, size=size), text="")
+            self.last_preview = sample.preview_timestamp
         if sample.condition == DISCONNECTED:
             self.preview.configure(image=None, text="Chưa có hình ảnh")
             message = sample.error or "Đang kết nối camera…"
         elif sample.condition == "CAMERA_OBSTRUCTED":
             message = "Hình ảnh khó quan sát. Hãy kiểm tra ánh sáng và camera."
+        elif ready and sample.head_pose == HeadPose.TURNED:
+            message = "Đang nghiêng hoặc quay đầu · Chỉ ghi cảnh báo khi vào thi."
+        elif ready and sample.head_pose == HeadPose.UNAVAILABLE:
+            message = "Một khuôn mặt · Chưa xác định được hướng đầu."
+        elif ready and sample.head_pose == HeadPose.CALIBRATING:
+            message = "Một khuôn mặt · Hãy nhìn thẳng để hiệu chỉnh hướng đầu."
+        elif ready:
+            message = "Camera sẵn sàng · Một khuôn mặt."
         else:
             message = f"Camera đã kết nối · Số khuôn mặt: {sample.faces}. Cần đúng một khuôn mặt."
         if sample.condition != DISCONNECTED:
@@ -221,9 +231,11 @@ class CameraCheckDialog(ctk.CTkToplevel):
         self.job = self.after(100, self._poll)
 
     def _start(self):
-        if self.camera is not None and self.camera.snapshot().condition is None:
+        if self.camera is None:
+            return
+        sample = self.camera.snapshot()
+        if sample.condition is None and sample.faces == 1:
             camera, self.camera = self.camera, None
-            camera.begin_exam()
             camera.snapshot_consent = self.evidence_required
             self.destroy()
             try:

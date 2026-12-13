@@ -9,10 +9,11 @@ from uuid import uuid4
 from typing import Dict, Any, Optional, List, Callable
 import customtkinter as ctk
 
-from common.camera import CAMERA_PHONE_DETECTED
+from common.camera import CAMERA_HEAD_TURNED, CAMERA_PHONE_DETECTED
 from common.snapshots import SNAPSHOT_EVENTS
 from client.anti_cheat.camera_snapshot import encode_snapshot
 from client.anti_cheat.camera_monitor import CameraEpisodes, CameraMonitor, DISCONNECTED
+from client.anti_cheat.face_detector import HeadPose
 from client.anti_cheat.focus_monitor import FocusMonitor
 from client.ui.student.exam_window import ExamWindow
 from client.ui.student.exam_notice import exam_notice
@@ -28,6 +29,8 @@ from client.ui.utils import (
 
 
 CAMERA_WARNINGS = {
+    CAMERA_HEAD_TURNED: ("Nghiêng hoặc quay đầu sang bên kéo dài",
+                         "Vui lòng giữ đầu thẳng và nhìn về phía màn hình."),
     CAMERA_PHONE_DETECTED: ("Phát hiện điện thoại trong khung hình",
                             "Vui lòng cất điện thoại. Giáo viên có thể xem lại cảnh báo này."),
     "CAMERA_NO_FACE": ("Không thấy khuôn mặt", "Vui lòng quay lại vị trí làm bài và nhìn về phía camera."),
@@ -520,7 +523,7 @@ class ExamTakingPanel(ctk.CTkFrame):
                 self.camera_episodes = CameraEpisodes(data.get("camera_thresholds", {}))
                 self.snapshot_consent = (data.get("snapshot_consent") is True
                                          and getattr(self.camera, "snapshot_consent", False) is True)
-                self.camera.evidence_enabled = self.snapshot_consent
+                self.camera.begin_exam(self.snapshot_consent, self.camera_episodes.head_confirmation > 0)
                 if self.snapshot_consent:
                     self.camera_label.master.pack_configure(pady=(0, 2))
                     self.snapshot_notice = ctk.CTkLabel(
@@ -546,22 +549,25 @@ class ExamTakingPanel(ctk.CTkFrame):
 
     def _sample_camera(self, now):
         sample = self.camera.snapshot()
-        events = (self.camera_episodes.sample(sample.condition, sample.faces, now),
-                  self.camera_episodes.sample_phone(sample.phone_detected, sample.timestamp))
-        for event in events:
-            if event is None:
-                continue
-            event_id = self._record_event(*event)
-            if event[0] in CAMERA_WARNINGS:
-                title, message = CAMERA_WARNINGS[event[0]]
-                self._queue_warning(title, message)
-            if (self.snapshot_consent
-                    and len(self.pending_snapshots) + self.snapshot_uploads < MAX_PENDING_SNAPSHOTS
-                    and event[0] in SNAPSHOT_EVENTS and sample.evidence is not None
-                    and 0 <= monotonic() - sample.timestamp <= 2):
-                self.pending_snapshots[event_id] = (now, sample.evidence)
+        episodes = self.camera_episodes
+        self._camera_event(episodes.sample(sample.condition, sample.faces, now), sample, now)
+        self._camera_event(episodes.sample_head(sample.head_pose, sample.timestamp), sample, now)
+        for phone in self.camera.take_phone_samples():
+            self._camera_event(episodes.sample_phone(phone.detected, phone.timestamp), phone, now)
         observed = DISCONNECTED if sample.condition == DISCONNECTED else self.camera_episodes.alert
         status = CAMERA_WARNINGS[observed][0] if observed else "Đang giám sát"
+        if not observed:
+            if episodes.head_confirmation <= 0:
+                status = "Máy chủ chưa bật cảnh báo hướng đầu"
+            elif sample.head_pose == HeadPose.UNAVAILABLE:
+                status = "Chưa xác định được hướng đầu"
+            elif sample.head_pose == HeadPose.CALIBRATING:
+                status = "Nhìn thẳng để hiệu chỉnh"
+            elif sample.head_pose == HeadPose.TURNED and episodes.head_since is not None:
+                elapsed = sample.timestamp - episodes.head_since
+                status = "Đang nghiêng hoặc quay đầu"
+                if not episodes.head_reported:
+                    status += f" · {int(elapsed)}/{episodes.head_confirmation:g} giây"
         text = f"● Camera: {status}"
         if sample.phone_detected:
             text += " · Đang thấy điện thoại"
@@ -573,13 +579,24 @@ class ExamTakingPanel(ctk.CTkFrame):
         elif self.camera_retry.winfo_manager():
             self.camera_retry.pack_forget()
 
+    def _camera_event(self, event, sample, now):
+        if event is None:
+            return
+        event_id = self._record_event(*event)
+        if event[0] in CAMERA_WARNINGS:
+            self._queue_warning(*CAMERA_WARNINGS[event[0]])
+        if (self.snapshot_consent
+                and len(self.pending_snapshots) + self.snapshot_uploads < MAX_PENDING_SNAPSHOTS
+                and event[0] in SNAPSHOT_EVENTS and sample.evidence is not None
+                and 0 <= monotonic() - sample.timestamp <= 2):
+            self.pending_snapshots[event_id] = (now, sample.evidence)
+
     def _retry_camera(self):
         if self.camera is None:
             return
         if self.camera.finished.is_set():
             self.camera = CameraMonitor(self.camera.index)
-            self.camera.begin_exam()
-            self.camera.evidence_enabled = self.snapshot_consent
+            self.camera.begin_exam(self.snapshot_consent, self.camera_episodes.head_confirmation > 0)
         else:
             self.camera.retry(self.camera.index)
 

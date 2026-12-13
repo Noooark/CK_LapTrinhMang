@@ -23,4 +23,5 @@ Thumbs.db
 server_data/
 *.key
 /models/*.onnx
+!/models/face_detection_yunet_2023mar.onnx
 /models/*.onnx.download

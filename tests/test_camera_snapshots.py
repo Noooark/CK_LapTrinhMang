@@ -57,6 +57,10 @@ class SnapshotViewerTests(unittest.TestCase):
         panel.pack(fill="both", expand=True)
         self.addCleanup(panel.destroy)
         root.update()
+        panel._on_status(panel.generation, {"status": "SUCCESS", "data": [{
+            "id": 10, "username": "student_a", "status": "SUBMITTED", "started_at": None,
+            "last_heartbeat": None, "event_count": 2, "latest_event": None, "latest_at": None,
+        }]})
         row = {"id": 1, "created_at": "2026-11-07", "username": "student_a",
                "event_type": "CAMERA_MULTIPLE_FACES", "face_count": 2,
                "duration_seconds": 3, "reviewed": False}

@@ -2,7 +2,7 @@
 from datetime import timedelta
 from uuid import UUID
 
-from common.camera import CAMERA_EVENTS, CAMERA_PHONE_DETECTED, CAMERA_RECOVERED, CAMERA_THRESHOLDS, PHONE_THRESHOLD_SECONDS
+from common.camera import CAMERA_ALERTS, CAMERA_EVENTS, CAMERA_HEAD_TURNED, CAMERA_RECOVERED, CAMERA_THRESHOLDS
 from server.dao.exam_dao import ExamDAO
 from server.dao.exam_publication_dao import ExamPublicationDAO
 from server.dao.classroom_exam_dao import ClassroomExamDAO
@@ -91,7 +91,11 @@ class ProctoringService:
             seconds = remaining(exam, attempt)
             if attempt['status'] == 'SUBMITTED' or seconds <= 0:
                 return error("Lượt thi đã kết thúc")
+            thresholds = {key: exam[key] for key, _ in CAMERA_THRESHOLDS.values()}
             if camera_required:
+                for kind, (key, threshold) in CAMERA_ALERTS.items():
+                    if kind != CAMERA_HEAD_TURNED or ProctoringDAO.supports_head_turn(cur):
+                        thresholds[key] = threshold
                 cur.execute("UPDATE exam_attempts SET camera_status = %s WHERE id = %s",
                             (CAMERA_RECOVERED, attempt_id))
             ProctoringService._touch(cur, attempt)
@@ -100,7 +104,7 @@ class ProctoringService:
                 'submit_grace_seconds': SUBMIT_GRACE,
                 'camera_required': camera_required,
                 'snapshot_consent': bool(attempt['snapshot_consent']),
-                'camera_thresholds': {key: exam[key] for key, _ in CAMERA_THRESHOLDS.values()},
+                'camera_thresholds': thresholds,
             }
 
     @staticmethod
@@ -151,12 +155,12 @@ class ProctoringService:
                 return error("Số khuôn mặt không hợp lệ")
         elif faces is not None:
             return error("Loại sự kiện này không có số khuôn mặt")
-        if event_type in CAMERA_THRESHOLDS or event_type in {'FOCUS_LOST', CAMERA_PHONE_DETECTED}:
+        if event_type in CAMERA_THRESHOLDS or event_type in CAMERA_ALERTS or event_type == 'FOCUS_LOST':
             minimum = 0 if event_type == 'CAMERA_DISCONNECTED' else 0.001
             if type(duration) not in (int, float) or not minimum <= duration <= 86400:
                 return error("Thời lượng sự kiện không hợp lệ")
-            if event_type == CAMERA_PHONE_DETECTED and duration < PHONE_THRESHOLD_SECONDS:
-                return error("Thời lượng thấp hơn ngưỡng phát hiện điện thoại")
+            if event_type in CAMERA_ALERTS and duration < CAMERA_ALERTS[event_type][1]:
+                return error("Thời lượng thấp hơn ngưỡng cảnh báo camera")
         elif duration is not None:
             return error("Loại sự kiện này không có thời lượng")
 
@@ -179,9 +183,11 @@ class ProctoringService:
                     withdrew_consent = event_type == 'CAMERA_DISCONNECTED' and duration == 0
                     if duration < exam[key] and not withdrew_consent:
                         return error("Thời lượng thấp hơn ngưỡng camera của đề thi")
+                if event_type == CAMERA_HEAD_TURNED and not ProctoringDAO.supports_head_turn(cur):
+                    return error("Cơ sở dữ liệu chưa hỗ trợ cảnh báo quay đầu")
                 if ProctoringDAO.camera_rate_exceeded(cur, attempt_id):
                     return False, "Quá nhiều sự kiện camera, vui lòng thử lại", {'retry_after_seconds': 2}
-                if event_type != CAMERA_PHONE_DETECTED:
+                if event_type not in CAMERA_ALERTS:
                     cur.execute("UPDATE exam_attempts SET camera_status = %s WHERE id = %s",
                                 (event_type, attempt_id))
             ProctoringDAO.add_event(cur, attempt_id, event_id, event_type, duration, faces)
@@ -245,10 +251,13 @@ class ProctoringService:
         exam_id = data.get('exam_id')
         event_id = data.get('id')
         before_id = data.get('before_id')
+        attempt_id = data.get('attempt_id')
         if not valid_id(exam_id):
             return error("Mã đề thi không hợp lệ")
         if action == 'ack' and not valid_id(event_id, 2**63 - 1):
             return error("Mã cảnh báo không hợp lệ")
+        if action == 'history' and attempt_id is not None and not valid_id(attempt_id):
+            return error("Mã lượt thi không hợp lệ")
         if before_id is not None and not valid_id(before_id, 2**63 - 1):
             return error("Mốc lịch sử không hợp lệ")
         with DatabaseConnection() as conn, conn.cursor() as cur:
@@ -258,7 +267,7 @@ class ProctoringService:
             if action == 'status':
                 return True, "Trạng thái giám sát", ProctoringDAO.monitoring_status(cur, exam_id)
             if action == 'history':
-                rows = ProctoringDAO.history(cur, exam_id, before_id, snapshots_available)
+                rows = ProctoringDAO.history(cur, exam_id, before_id, snapshots_available, attempt_id)
                 return True, "Lịch sử cảnh báo", {
                     'events': rows[:100], 'next_before_id': rows[99]['id'] if len(rows) > 100 else None,
                     'snapshot_access': snapshots_available,

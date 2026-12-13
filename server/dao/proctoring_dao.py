@@ -1,7 +1,7 @@
 """Persistence for attempts and their event history."""
 from uuid import uuid4
 
-from common.camera import CAMERA_RECOVERED
+from common.camera import CAMERA_HEAD_TURNED, CAMERA_RECOVERED
 from server.database import DatabaseConnection
 
 
@@ -10,6 +10,16 @@ SUBMIT_GRACE = 120
 
 
 class ProctoringDAO:
+    @staticmethod
+    def supports_head_turn(cur):
+        cur.execute(
+            "SELECT COLUMN_TYPE AS definition FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'proctoring_events' "
+            "AND COLUMN_NAME = 'event_type'"
+        )
+        column = cur.fetchone()
+        return bool(column and f"'{CAMERA_HEAD_TURNED}'" in column["definition"].upper())
+
     @staticmethod
     def exam(cur, exam_id):
         cur.execute("SELECT * FROM exams WHERE id = %s LOCK IN SHARE MODE", (exam_id,))
@@ -93,15 +103,16 @@ class ProctoringDAO:
         return cur.fetchall()
 
     @staticmethod
-    def history(cur, exam_id, before_id, snapshots_available=False):
+    def history(cur, exam_id, before_id, snapshots_available=False, attempt_id=None):
         cur.execute(
-            "SELECT p.id, p.created_at, u.username, p.event_type, p.duration_seconds, p.face_count, "
+            "SELECT p.id, p.attempt_id, p.created_at, u.username, p.event_type, p.duration_seconds, p.face_count, "
             "p.severity, p.reviewed, (%s AND sn.event_id IS NOT NULL) AS has_snapshot "
             "FROM proctoring_events p JOIN exam_attempts a ON a.id = p.attempt_id "
             "LEFT JOIN proctoring_snapshots sn ON sn.event_id = p.id AND sn.expires_at > NOW(6) "
             "JOIN users u ON u.id = a.student_id "
             "WHERE a.exam_id = %s AND p.severity = 'WARNING' "
+            "AND (%s IS NULL OR p.attempt_id = %s) "
             "AND (%s IS NULL OR p.id < %s) ORDER BY p.id DESC LIMIT 101",
-            (snapshots_available, exam_id, before_id, before_id)
+            (snapshots_available, exam_id, attempt_id, attempt_id, before_id, before_id)
         )
         return cur.fetchall()
