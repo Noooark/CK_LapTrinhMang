@@ -39,8 +39,14 @@ class ClassroomExamService:
         closes = to_utc(data.get("closes_at"))
         if opens is None or closes is None or opens >= closes:
             return False, "Nhập giờ mở và hạn nộp hợp lệ theo định dạng YYYY-MM-DD HH:MM.", None
+        publish_scores_on_submit = data.get("publish_scores_on_submit", False)
+        if not isinstance(publish_scores_on_submit, bool):
+            return False, "Chọn cách công bố điểm hợp lệ.", None
         classes = sorted(set(classes))
-        error = ClassroomExamDAO.assign(user["id"], exam_id, classes, opens, closes)
+        error = ClassroomExamDAO.assign(
+            user["id"], exam_id, classes, opens, closes,
+            publish_scores_on_submit=publish_scores_on_submit,
+        )
         if error:
             return False, error, None
         return True, f"Đã giao đề cho {len(classes)} lớp.", None

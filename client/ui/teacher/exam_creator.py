@@ -7,7 +7,6 @@ from typing import Dict, Any, Optional, List
 import customtkinter as ctk
 
 from common.camera import CAMERA_THRESHOLDS
-from client.ui.admin.subject_management import SubjectDialog
 from client.network import ServerConnection
 from client.request_worker import RequestWorker
 from client.ui.utils import (
@@ -848,16 +847,10 @@ class ExamCreatorPanel(ctk.CTkFrame):
         ).grid(row=0, column=0, sticky="w")
 
         # 2. Controls & Actions Toolbar
-        header_actions = ctk.CTkFrame(header, fg_color="transparent")
-        header_actions.grid(row=0, column=1, sticky="e")
-        ctk.CTkButton(
-            header_actions, text="+ Thêm môn học", height=38, fg_color=BG_ELEVATED,
-            hover_color=BG_HOVER, command=self._open_subject_dialog,
-        ).pack(side="left", padx=(0, 8))
         self.create_btn = ctk.CTkButton(
-            header_actions, text="+ Tạo đề thi", height=38, command=self._open_create_dialog,
+            header, text="+ Tạo đề thi", height=38, command=self._open_create_dialog,
         )
-        self.create_btn.pack(side="left")
+        self.create_btn.grid(row=0, column=1, sticky="e")
 
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
@@ -1105,10 +1098,6 @@ class ExamCreatorPanel(ctk.CTkFrame):
             exam_data=exam,
             subjects=self.subjects_cache
         )
-
-    def _open_subject_dialog(self):
-        SubjectDialog(self, self.connection, self.token, on_save_success=self.refresh_data,
-                      allow_teacher_assignment=False)
 
     def _open_create_dialog(self):
         CreateExamDialog(

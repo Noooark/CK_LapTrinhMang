@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 from client.network import ServerConnection
 from client.request_worker import RequestWorker
+from client.ui.admin.subject_management import SubjectDialog
 from client.ui.utils import (
     ScrollableFrame,
     PRIMARY_COLOR, PRIMARY_HOVER, DANGER_COLOR, SUCCESS_COLOR,
@@ -728,6 +729,10 @@ class QuestionBankPanel(ctk.CTkFrame):
             font=(FONT, 28, "bold")
         ).grid(row=0, column=0, sticky="w")
 
+        ctk.CTkButton(
+            header, text="+ Thêm môn học", height=38, command=self._open_subject_dialog,
+        ).grid(row=0, column=1, sticky="e")
+
         # 2. Controls & Actions Toolbar
         toolbar = ctk.CTkFrame(self, fg_color="transparent")
         toolbar.grid(row=1, column=0, padx=20, pady=(0, 10), sticky="ew")
@@ -851,8 +856,8 @@ class QuestionBankPanel(ctk.CTkFrame):
         self.poll_job = self.after(75, self._poll)
         self.worker.dispatch()
 
-    def refresh_data(self):
-        if self.refresh_btn.cget("state") == "disabled":
+    def refresh_data(self, *, force=False):
+        if not force and self.refresh_btn.cget("state") == "disabled":
             return
         self.refresh_btn.configure(state="disabled")
         self.status_label.configure(text="Đang làm mới dữ liệu…")
@@ -930,6 +935,13 @@ class QuestionBankPanel(ctk.CTkFrame):
             if s.get("id") == sid:
                 return s
         return None
+
+    def _open_subject_dialog(self):
+        SubjectDialog(
+            self, self.connection, self.token,
+            on_save_success=lambda: self.refresh_data(force=True),
+            allow_teacher_assignment=False,
+        )
 
     def _open_selected_bank(self):
         subj = self._get_selected_subject()

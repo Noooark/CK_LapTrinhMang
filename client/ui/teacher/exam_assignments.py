@@ -329,6 +329,9 @@ class ExamAssignmentsPanel(ctk.CTkFrame):
 
 
 class AssignmentDialog(ctk.CTkToplevel):
+    WAIT_FOR_TEACHER = "Chờ giáo viên công bố"
+    PUBLISH_ON_SUBMIT = "Hiện điểm ngay khi nộp bài"
+
     def __init__(self, master, on_saved):
         super().__init__(master)
         self.worker = master.worker
@@ -337,7 +340,7 @@ class AssignmentDialog(ctk.CTkToplevel):
         self.classes = {}
         self.saving = False
         self.title("Giao đề cho lớp")
-        self.geometry("560x505")
+        self.geometry("560x565")
         self.transient(master.winfo_toplevel())
         self._build_ui()
         self.update_idletasks()
@@ -350,7 +353,7 @@ class AssignmentDialog(ctk.CTkToplevel):
 
     def _build_ui(self):
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(4, weight=1)
+        self.grid_rowconfigure(5, weight=1)
         ctk.CTkLabel(self, text="Giao đề cho lớp", font=(FONT, 21, "bold")).grid(
             row=0, column=0, sticky="w", padx=18, pady=(12, 3),
         )
@@ -372,13 +375,22 @@ class AssignmentDialog(ctk.CTkToplevel):
             row=2, column=0, columnspan=2, sticky="w",
         )
 
-        ctk.CTkLabel(self, text="Chọn một hoặc nhiều lớp").grid(row=3, column=0, sticky="w", padx=18)
+        publication = ctk.CTkFrame(self, fg_color="transparent")
+        publication.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 8))
+        ctk.CTkLabel(publication, text="Công bố điểm").pack(side="left")
+        self.score_policy = ctk.CTkOptionMenu(
+            publication, values=[self.WAIT_FOR_TEACHER, self.PUBLISH_ON_SUBMIT],
+        )
+        self.score_policy.set(self.WAIT_FOR_TEACHER)
+        self.score_policy.pack(side="left", fill="x", expand=True, padx=(10, 8))
+
+        ctk.CTkLabel(self, text="Chọn một hoặc nhiều lớp").grid(row=4, column=0, sticky="w", padx=18)
         self.class_list = ScrollableFrame(self, height=130)
-        self.class_list.grid(row=4, column=0, sticky="nsew", padx=18)
+        self.class_list.grid(row=5, column=0, sticky="nsew", padx=18)
         self.notice = ctk.CTkLabel(self, text="", wraplength=510, text_color=DANGER, justify="left")
-        self.notice.grid(row=5, column=0, sticky="w", padx=18)
+        self.notice.grid(row=6, column=0, sticky="w", padx=18)
         self.save = ctk.CTkButton(self, text="Giao đề", state="disabled", height=36, command=self._save)
-        self.save.grid(row=6, column=0, sticky="e", padx=18, pady=(3, 12))
+        self.save.grid(row=7, column=0, sticky="e", padx=18, pady=(3, 12))
 
     def _load_exams(self, response):
         if not self.winfo_exists():
@@ -418,6 +430,7 @@ class AssignmentDialog(ctk.CTkToplevel):
             "classroom_ids": [key for key, var in self.classes.items() if var.get()],
             "opens_at": self.opens.get().strip(),
             "closes_at": self.closes.get().strip(),
+            "publish_scores_on_submit": self.score_policy.get() == self.PUBLISH_ON_SUBMIT,
         }
         self.saving = True
         self._update_save()

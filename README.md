@@ -118,6 +118,9 @@ mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_e
 Trong **Giáo viên → Giao đề và tiến độ**, chọn một dòng lớp để xem bảng điểm và xuất toàn bộ
 bảng điểm của lớp đó sang CSV. Mục **Công bố kết quả** áp dụng cho mọi lớp được giao cùng một
 đề. Giáo viên chọn thời điểm mở điểm và thời điểm mở đáp án, lời giải theo giờ Việt Nam (UTC+7).
+Khi giao đề, mục **Công bố điểm** có hai lựa chọn. **Hiện điểm ngay khi nộp bài** cho sinh viên
+xem điểm và số câu đúng ngay khi Server xác nhận bài nộp. Giáo viên công bố đáp án và lời giải riêng.
+**Chờ giáo viên công bố** giữ điểm ẩn cho đến khi giáo viên công bố hoặc đặt lịch trong **Công bố kết quả**.
 Khi bỏ trống thời điểm, điểm mở ngay, còn đáp án và lời giải mở khi hết hạn thi và khoảng gửi bài.
 Giáo viên có thể lưu lời giải cho từng câu trước khi công bố.
 
@@ -154,7 +157,7 @@ mysql -u root -p --database=quiz_app --execute="SOURCE database/migrations/add_a
 
 ## Môn học và giám sát
 
-- Ba môn ban đầu là dữ liệu mẫu. **Giáo viên → Quản lý đề thi → Thêm môn học** tạo môn do giáo viên đang đăng nhập phụ trách. Môn mới xuất hiện trong danh sách chọn khi tạo đề. Môn học tiếp tục dùng cho ngân hàng câu hỏi và đề thi.
+- Ba môn ban đầu là dữ liệu mẫu. **Giáo viên → Ngân hàng câu hỏi → Thêm môn học** tạo môn do giáo viên đang đăng nhập phụ trách. Môn mới xuất hiện trong Ngân hàng câu hỏi và trong danh sách chọn khi tạo đề.
 - Màn hình thi phóng to trong vùng làm việc Windows, giữ nút **X** và Taskbar. Rời cửa sổ từ 2,5 giây tạo cảnh báo. Các cảnh báo hiện giữa màn hình, có nút **Tiếp tục làm bài**. [Giám sát cửa sổ và heartbeat](docs/ANTI_CHEAT_PHASE1.md)
 - Đề yêu cầu webcam có bước kiểm tra trước khi thi. Camera phát hiện thiếu khuôn mặt, nhiều khuôn mặt, ảnh khó quan sát và mất tín hiệu. YuNet theo dõi hướng đầu và YOLOX nhận diện điện thoại theo nhiều góc. [Giám sát camera](docs/ANTI_CHEAT_PHASE2_CAMERA.md)
 - Với đề bật **Bắt buộc lưu ảnh bằng chứng**, học viên chấp nhận điều kiện khi bật camera. Ảnh cảnh báo được gửi qua TLS và giáo viên phụ trách bấm **👁** để xem. [Cài TLS, tải mô hình điện thoại và demo hai Client](docs/CAMERA_EVIDENCE.md)

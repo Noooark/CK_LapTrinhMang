@@ -1,6 +1,7 @@
 """Opt-in test. Creates a uniquely named test schema and keeps it for inspection."""
 from concurrent.futures import ThreadPoolExecutor
 import base64
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import os
 from pathlib import Path
@@ -101,6 +102,61 @@ class TCPTests(unittest.TestCase):
                                        duration_minutes=10, **settings))["id"]
         self.success(teacher("START_EXAM", exam_id=exam_id))
         return exam_id
+
+    def test_classroom_score_publication_options(self):
+        _, teacher = self.client("teacher_a")
+        _, student = self.client("student_a")
+        classroom_id = self.success(teacher("CREATE_CLASSROOM", name="Publication test"))["id"]
+        self.success(teacher("ADD_CLASSROOM_STUDENT", classroom_id=classroom_id, username="student_a"))
+        local_now = datetime.now(timezone(timedelta(hours=7)))
+        schedule = {
+            "classroom_ids": [classroom_id],
+            "opens_at": (local_now - timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M"),
+            "closes_at": (local_now + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M"),
+        }
+
+        for automatic in (True, False):
+            with self.subTest(automatic=automatic):
+                exam_id = self.success(teacher("CREATE_EXAM", title="Publication test", subject_id=1,
+                                               question_ids=[1], duration_minutes=5))["id"]
+                payload = {**schedule, "exam_id": exam_id}
+                invalid = teacher("ASSIGN_CLASSROOM_EXAM", **payload, publish_scores_on_submit="true")
+                self.assertEqual(invalid["status"], "ERROR")
+                if automatic:
+                    payload["publish_scores_on_submit"] = True
+                self.success(teacher("ASSIGN_CLASSROOM_EXAM", **payload))
+                with DatabaseConnection() as db, db.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT p.scores_at_utc=s.opens_at_utc AS scores_open_on_start, "
+                        "s.closes_at_utc>UTC_TIMESTAMP(6) AS still_open, p.answers_at_utc "
+                        "FROM classroom_exam_schedules s "
+                        "LEFT JOIN classroom_exam_publications p ON p.exam_id=s.exam_id "
+                        "WHERE s.exam_id=%s", (exam_id,),
+                    )
+                    publication = cursor.fetchone()
+                    self.assertEqual(publication["scores_open_on_start"], 1 if automatic else None)
+                    self.assertTrue(publication["still_open"])
+                    self.assertIsNone(publication["answers_at_utc"])
+
+                attempt_id = self.success(student("START_EXAM_ATTEMPT", exam_id=exam_id))["attempt_id"]
+                self.assertFalse(any(row["exam_id"] == exam_id for row in self.success(student("GET_MY_RESULTS"))))
+                submission = {"exam_id": exam_id, "attempt_id": attempt_id, "answers": {"1": "A"}}
+                result = self.success(student("SUBMIT_EXAM", **submission))
+                self.assertEqual(result["score"], 10 if automatic else None)
+                self.assertEqual(result["correct_count"], 1 if automatic else None)
+                result_id = result["result_id"]
+
+                def history_entry():
+                    return next(row for row in self.success(student("GET_MY_RESULTS"))
+                                if row["id"] == result_id)
+
+                self.assertEqual(history_entry()["score"], 10 if automatic else None)
+                if not automatic:
+                    self.success(teacher("SAVE_EXAM_PUBLICATION", exam_id=exam_id, scores_at=""))
+                self.assertEqual(history_entry()["score"], 10)
+                self.assertEqual(self.success(student("SUBMIT_EXAM", **submission))["score"], 10)
+                review = student("GET_MY_EXAM_REVIEW", result_id=result_id)
+                self.assertEqual(review["status"], "ERROR")
 
     def test_camera_metadata_validation_and_monitoring(self):
         _, teacher = self.client("teacher_a")

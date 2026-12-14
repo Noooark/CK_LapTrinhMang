@@ -23,7 +23,7 @@ class ClassroomExamDAO:
             return cursor.rowcount
 
     @staticmethod
-    def assign(teacher_id, exam_id, classroom_ids, opens, closes):
+    def assign(teacher_id, exam_id, classroom_ids, opens, closes, *, publish_scores_on_submit=False):
         with DatabaseConnection() as connection, connection.cursor() as cursor:
             cursor.execute(
                 "SELECT status, duration_minutes FROM exams WHERE id = %s AND teacher_id = %s FOR UPDATE",
@@ -56,6 +56,11 @@ class ClassroomExamDAO:
                 "INSERT INTO classroom_exam_targets (exam_id, classroom_id) VALUES (%s, %s)",
                 [(exam_id, classroom_id) for classroom_id in classroom_ids],
             )
+            if publish_scores_on_submit:
+                cursor.execute(
+                    "INSERT INTO classroom_exam_publications (exam_id, scores_at_utc) VALUES (%s, %s)",
+                    (exam_id, opens),
+                )
             cursor.execute("UPDATE exams SET status = 'ACTIVE' WHERE id = %s", (exam_id,))
             return None
 
